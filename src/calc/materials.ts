@@ -1083,6 +1083,12 @@ export interface MaterialLine {
   packs?: number;
   packUnit?: Unit;
   note?: string;
+  /** Identyfikator produktu z katalogu (profil, wkręt, płyta…) – do opisu „po co” na liście zakupów */
+  pid?: string;
+  /** Ile sztuk / mb / kg jest w jednym opakowaniu handlowym */
+  packSize?: number;
+  /** Płyty: ile arkuszy z `qty` to zapas na docinki i pomyłki (bez zapasu wystarczy `qty - spare`) */
+  spare?: number;
   /** Profil z wyborem długości handlowej (lista zakupów); `first` – pierwsza linia tego profilu */
   profile?: { pid: string; pref: ProfileLengthPref; choices: number[]; first: boolean };
   /** Płyta z wyborem długości arkusza (lista zakupów); `first` – pierwsza linia tej płyty */
@@ -1106,8 +1112,8 @@ export function woolLine(pid: string, netM2: number, waste: number, choice?: Woo
   const t = woolThicknessOf(pid);
   const r = resolveWool(t, choice);
   const qty = Math.ceil(netM2 * waste * 10 - 1e-9) / 10;
-  const line: MaterialLine = { key: r.key, group: 'Izolacja', name: r.name, qty, unit: 'm²' };
-  const notes = [`${fmtM2(netM2)} m² netto`];
+  const line: MaterialLine = { key: r.key, group: 'Izolacja', name: r.name, qty, unit: 'm²', pid };
+  const notes = [`${fmtM2(netM2)} m² bez zapasu`];
   if (r.packM2 > 0) {
     const packs = Math.ceil(qty / r.packM2 - 1e-9);
     line.packs = packs;
@@ -1121,7 +1127,7 @@ export function woolLine(pid: string, netM2: number, waste: number, choice?: Woo
 
 const m2 = (v: number) => v.toFixed(1).replace('.', ',');
 function boardNote(area: number, cut: number): string {
-  return cut >= 0.05 ? `${m2(area - cut)} m² netto + ${m2(cut)} m² odpadu z docinania (resztki węższe niż 30 cm: wycięcia przy otworach, pasy w obudowie szachtu, docinki na poddaszu)` : `${m2(area)} m² netto`;
+  return cut >= 0.05 ? `${m2(area)} m² bez zapasu, w tym ${m2(cut)} m² odpadu z wycięć` : `${m2(area)} m² bez zapasu`;
 }
 
 /** Uwaga do wieszaków noniuszowych: ile sztuk na jakie zwieszenie (wierzch rusztu – strop) */
@@ -1153,12 +1159,15 @@ export function summarize(reqs: Requirement[], wastePct: number, opts: Summarize
     const len = Number(lenStr);
     const sheetArea = (board.width / 100) * (len / 100);
     const sheets = Math.ceil((area * waste) / sheetArea - 1e-9);
+    const bare = Math.ceil(area / sheetArea - 1e-9);
     lines.push({
       key: `board-${key}`,
       group: 'Płyty',
       name: `${board.name}, ${board.width}×${len} cm`,
       qty: sheets,
       unit: 'szt.',
+      pid: boardId,
+      ...(sheets > bare ? { spare: sheets - bare } : {}),
       note: boardNote(area, merged.boardCutWaste?.[key] ?? 0),
     });
     const choices = boardLengthChoices(boardId);
@@ -1177,7 +1186,7 @@ export function summarize(reqs: Requirement[], wastePct: number, opts: Summarize
     const byStock = new Map<number, number>();
     for (const b of bars) byStock.set(b.stock, (byStock.get(b.stock) ?? 0) + 1);
     const totalM = pieces.reduce((a, b) => a + b, 0);
-    const notes: string[] = [`${fmtLen(totalM)} mb w elementach`];
+    const notes: string[] = [`${fmtLen(totalM)} m po pocięciu`];
     if (joins > 0)
       notes.push(
         overlap > 0
@@ -1194,6 +1203,7 @@ export function summarize(reqs: Requirement[], wastePct: number, opts: Summarize
         name: `${product.name}, dł. ${fmtLen(stock)} m`,
         qty: count,
         unit: 'szt.',
+        pid,
         // uwaga przy pierwszej linii profilu (przy jednej długości – jak dotąd)
         note: first && (byStock.size === 1 || joins > 0) ? notes.slice(byStock.size === 1 ? 0 : 1).join(' · ') || undefined : undefined,
       };
@@ -1205,13 +1215,14 @@ export function summarize(reqs: Requirement[], wastePct: number, opts: Summarize
 
   const withPacks = (pid: string, qty: number, unit: Unit): MaterialLine => {
     const product = PRODUCTS[pid];
-    const line: MaterialLine = { key: pid, group: product.group, name: product.name, qty, unit };
+    const line: MaterialLine = { key: pid, group: product.group, name: product.name, qty, unit, pid };
     const notes = merged.notes?.[pid];
     if (notes?.length) line.note = notes.join('; ');
     if (pid === 'WIESZAK_NONIUSZ' && merged.hangerGaps) line.note = hangerGapNote(merged.hangerGaps);
     if (product.pack && product.packUnit) {
       line.packs = Math.ceil(qty / product.pack - 1e-9);
       line.packUnit = product.packUnit;
+      line.packSize = product.pack;
     }
     return line;
   };

@@ -33,8 +33,8 @@ describe('wełna w ścianach', () => {
     expect(l.qty).toBe(9.5);
     expect(l.packs).toBe(2);
     expect(l.packUnit).toBe('opak.');
-    expect(l.note).toContain('8,55 m² netto');
-    expect(l.note).toBe('8,55 m² netto · paczka 8,64 m² (12 pł. 60×120 cm)');
+    expect(l.note).toContain('8,55 m² bez zapasu');
+    expect(l.note).toBe('8,55 m² bez zapasu · paczka 8,64 m² (12 pł. 60×120 cm)');
   });
 
   it('bez zapasu mieści się w jednej paczce', () => {
