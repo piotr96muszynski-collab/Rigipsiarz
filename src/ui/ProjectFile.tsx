@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { importPomiar, parsePomiar } from '../import/pomiar';
 import type { Project } from '../model/types';
 import {
@@ -141,13 +141,15 @@ interface OpenProps {
   onSelect: (id: string) => void;
   /** Dokłada systemy własne i ceny z pliku, zapisuje podane projekty i odświeża listę */
   onImport: (file: ProjectFile, save: Project[]) => Promise<void>;
+  /** Własny przycisk otwierający wybór pliku (brak = kafel „Otwórz z pliku”) */
+  trigger?: (open: () => void) => ReactNode;
 }
 
 /**
  * Kafel „Otwórz z pliku”: projekt zapisany w Rigipsiarzu (z innego urządzenia),
  * kopia wszystkich projektów albo pomiar .pomiar.json z PomierzTu.
  */
-export function OpenFileTile({ local, onOpen, onSelect, onImport }: OpenProps) {
+export function OpenFileTile({ local, onOpen, onSelect, onImport, trigger }: OpenProps) {
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const close = () => setPending(null);
@@ -200,10 +202,14 @@ export function OpenFileTile({ local, onOpen, onSelect, onImport }: OpenProps) {
 
   return (
     <>
-      <button className="tile" onClick={() => input.current?.click()}>
-        <strong>Otwórz z pliku</strong>
-        <span>Projekt zapisany na innym telefonie lub komputerze, kopia projektów albo pomiar z PomierzTu</span>
-      </button>
+      {trigger ? (
+        trigger(() => input.current?.click())
+      ) : (
+        <button className="tile" onClick={() => input.current?.click()}>
+          <strong>Otwórz z pliku</strong>
+          <span>Projekt zapisany na innym telefonie lub komputerze, kopia projektów albo pomiar z PomierzTu</span>
+        </button>
+      )}
       {/* bez „accept”: pliki z WhatsAppa czy maila mają różne typy i telefon by je wyszarzył */}
       <input
         ref={input}
