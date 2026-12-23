@@ -1,6 +1,7 @@
 import { AtticEditor } from './AtticEditor';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBack } from './back';
+import { useSheetDrag } from './sheetDrag';
 import { ceilingSystemById, wallSystemById } from '../catalog/rigips';
 import { liningKey, summarize, unitLabel, type ProjectCalc } from '../calc/materials';
 import { dist, isNewWall, sameOutline, wallEnds } from '../geometry/geometry';
@@ -318,6 +319,13 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
     setExpanded(true);
   };
 
+  // telefon: przeciągnięcie nagłówka panelu w górę rozwija go, w dół zwija, a zwinięty – zamyka
+  const sheetDrag = useSheetDrag({
+    only: '.plan-sheet, .inspector, .insp-head, .insp-head *',
+    onUp: expanded ? undefined : () => setExpanded(true),
+    onDown: expanded ? () => setExpanded(false) : () => setSelection(null),
+  });
+
   const inspector = (
     <Inspector
       project={project}
@@ -510,7 +518,7 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
 
         {!wide &&
           (hasSel ? (
-            <div className="plan-sheet" ref={sheetRef}>
+            <div className="plan-sheet" ref={sheetRef} style={sheetDrag.sheetStyle} {...sheetDrag.handleProps}>
               {inspector}
             </div>
           ) : (

@@ -1,3 +1,4 @@
+import { useSheetDrag } from './sheetDrag';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useBack } from './back';
@@ -150,6 +151,8 @@ function PickerSheet<T extends string | number>({
   }, []);
 
   let lastGroup: string | undefined;
+  // przeciągnięcie kreski lub nagłówka w dół zamyka okno
+  const drag = useSheetDrag({ onDown: onClose, only: '.picker-sheet, .picker-grab, .picker-head, .picker-head *' });
   return createPortal(
     <div
       className="picker-backdrop"
@@ -160,7 +163,7 @@ function PickerSheet<T extends string | number>({
       onKeyDown={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="picker-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+      <div className="picker-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()} style={drag.sheetStyle} {...drag.handleProps}>
         <span className="picker-grab" aria-hidden />
         <header className="picker-head">
           <strong id={titleId}>{label}</strong>

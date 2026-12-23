@@ -1,3 +1,4 @@
+import { useSheetDrag } from './sheetDrag';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { ceilingSystemById, wallSystemById } from '../catalog/rigips';
 import { dist, isNewWall, wallEnds } from '../geometry/geometry';
@@ -116,9 +117,11 @@ export function AddSheet({ onPick, onClose }: { onPick: (c: AddChoice) => void; 
   useBack(true, onClose);
   const first = useRef<HTMLButtonElement>(null);
   useEffect(() => first.current?.focus({ preventScroll: true }), []);
+  const drag = useSheetDrag({ onDown: onClose, only: '.pl-sheet, .pl-sheet-grab, .pl-sheet-head, .pl-sheet-head *' });
   return (
     <div className="pl-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="pl-sheet" role="dialog" aria-label="Co dodać" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div className="pl-sheet" role="dialog" aria-label="Co dodać" onKeyDown={(e) => e.key === 'Escape' && onClose()} style={drag.sheetStyle} {...drag.handleProps}>
+        <span className="pl-sheet-grab" aria-hidden />
         <header className="pl-sheet-head">
           <h2>Co dodać?</h2>
           <button className="pl-icon" onClick={onClose} aria-label="Zamknij">
@@ -154,8 +157,10 @@ export function countPlan(project: Project) {
 export function ListBar({ project, calc, onOpen }: { project: Project; calc: ProjectCalc; onOpen: () => void }) {
   const s = calc.stats;
   const area = s.wallAreaM2 + s.liningAreaM2 + s.ceilingAreaM2 + s.atticAreaM2;
+  // pasek można też pociągnąć w górę za kreskę – jak panel
+  const drag = useSheetDrag({ onUp: onOpen });
   return (
-    <button className="pl-bar" onClick={onOpen} aria-haspopup="dialog">
+    <button className="pl-bar" onClick={onOpen} aria-haspopup="dialog" style={drag.sheetStyle} {...drag.handleProps}>
       <span className="pl-grab" aria-hidden />
       <span className="pl-bar-text">{planCounts(countPlan(project))}</span>
       {area > 0 && (
@@ -173,9 +178,18 @@ export function ListBar({ project, calc, onOpen }: { project: Project; calc: Pro
 /** Wysuwana lista elementów planu (telefon) */
 export function ListSheet({ onClose, children }: { onClose: () => void; children: ReactNode }) {
   useBack(true, onClose);
+  const drag = useSheetDrag({ onDown: onClose, only: '.pl-sheet, .pl-sheet-grab, .pl-sheet-head, .pl-sheet-head *' });
   return (
     <div className="pl-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="pl-sheet pl-list-sheet" role="dialog" aria-label="Co jest na planie" onKeyDown={(e) => e.key === 'Escape' && onClose()}>
+      <div
+        className="pl-sheet pl-list-sheet"
+        role="dialog"
+        aria-label="Co jest na planie"
+        onKeyDown={(e) => e.key === 'Escape' && onClose()}
+        style={drag.sheetStyle}
+        {...drag.handleProps}
+      >
+        <span className="pl-sheet-grab" aria-hidden />
         <header className="pl-sheet-head">
           <h2>Na planie</h2>
           <button className="pl-icon" onClick={onClose} aria-label="Zamknij listę" autoFocus>
