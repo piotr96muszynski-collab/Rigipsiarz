@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { liningAsWall, liningLayout, wallLayout, type WallLayout } from '../calc/layout';
 import { ceilingVaporSpec, vaporBarrierOn, wallVaporSpec } from '../calc/vaporBarrier';
-import { ceilingFixerGrid, ceilingInsulation, liningKey, unitLabel, wallInsulation } from '../calc/materials';
+import { ceilingFixerGrid, ceilingInsulation, liningKey, profileName, unitLabel, wallInsulation } from '../calc/materials';
 import type { MaterialLine, ProjectCalc, Requirement } from '../calc/materials';
 import { ceilingDropCm, studAxesFromStart, workSteps, type WorkInput } from '../calc/montage';
 import { PRODUCTS, boardById, ceilingSystemById, sideLayers, wallSystemById, type WallSystem } from '../catalog/rigips';
@@ -57,7 +57,7 @@ function cutList(req: Requirement) {
       }
       return {
         pid,
-        name: PRODUCTS[pid]?.name ?? pid,
+        name: profileName(PRODUCTS[pid]?.name ?? pid, req.maker ? new Set([req.maker]) : undefined),
         rows: [...m.entries()].sort((a, b) => b[0] - a[0]),
         total: lens.reduce((a, b) => a + b, 0),
       };
