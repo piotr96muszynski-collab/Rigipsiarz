@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { calculateProject, ceilingGrid, cutPieces, profileName, unitLabel, wallRequirement } from './materials';
+import { calculateProject, ceilingConsumption, ceilingGrid, cutPieces, profileName, wallConsumption, unitLabel, wallRequirement } from './materials';
+import { CEILING_SYSTEMS, WALL_SYSTEMS } from '../catalog/rigips';
 import { createCeiling, createOpening, createProject, createWall, uid } from '../model/factory';
 import { analyzeJunctions } from '../geometry/geometry';
 import type { Project } from '../model/types';
@@ -120,6 +121,14 @@ describe('nazwy profili wg producenta systemu', () => {
     for (const n of names) expect(n).not.toContain('Rigips');
     expect(names.some((n) => n.startsWith(`Profil ${brand} CW`))).toBe(true);
     expect(names.some((n) => n.startsWith(`Profil ${brand} UW`))).toBe(true);
+  });
+  it('zużycie na m² w katalogu – profile i wkręty bez „Rigips” u innych producentów', () => {
+    for (const s of WALL_SYSTEMS.filter((x) => x.maker && x.maker !== 'rigips' && x.maker !== 'atlas'))
+      for (const l of wallConsumption(s)) expect(l.name, s.id).not.toMatch(/Rigips/);
+    for (const s of CEILING_SYSTEMS.filter((x) => x.maker && x.maker !== 'rigips' && x.maker !== 'atlas'))
+      for (const l of ceilingConsumption(s)) expect(l.name, s.id).not.toMatch(/Rigips/);
+    const kn = CEILING_SYSTEMS.find((x) => x.maker === 'knauf' && !x.attic)!;
+    expect(ceilingConsumption(kn).some((l) => l.name === 'Profil Knauf CD 60')).toBe(true);
   });
   it('kilku producentów – nazwa bez marki', () => {
     expect(profileName('Profil Rigips CW 75', new Set(['rigips', 'knauf']))).toBe('Profil CW 75');

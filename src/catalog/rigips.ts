@@ -433,7 +433,8 @@ export const PRODUCTS: Record<string, Product> = {
   WIESZAK_PODD: { id: 'WIESZAK_PODD', name: 'Wieszak do poddaszy do CD 60', group: 'Akcesoria do sufitów', unit: 'szt.' },
   WKRET_DREWNO: {
     id: 'WKRET_DREWNO',
-    name: 'Wkręt do drewna do mocowania rusztu i wieszaków do krokwi (min. ø 5,5 mm wg kart Rigips 4.70)',
+    // średnica min. 5,5 mm wg kart Rigips 4.70 – bez marki w nazwie, bo te same wkręty idą do poddaszy innych producentów
+    name: 'Wkręt do drewna do mocowania rusztu i wieszaków do krokwi (min. ø 5,5 mm)',
     group: 'Mocowanie',
     unit: 'szt.',
     pack: 100,
