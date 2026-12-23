@@ -1,4 +1,3 @@
-import { LENGTH_HINT } from './settingsSummary';
 import { PROFILE_FAMILIES, profileLengthChoices, profileLengthLabel, type AppProfileLengths, type ProfileLengthPref } from '../calc/profileLength';
 
 /**
@@ -45,7 +44,7 @@ export function ProfileLengthsField({
           </div>
         );
       })}
-      <small className="hint">{LENGTH_HINT} Każdy profil możesz też zmienić na liście zakupów.</small>
+      <small className="hint">Auto dobiera długość z najmniejszym odpadem. Zmień, jeśli w Twoim sklepie jest tylko jedna długość. Każdy profil zmienisz też na liście zakupów.</small>
     </div>
   );
 }

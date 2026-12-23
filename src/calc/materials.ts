@@ -14,13 +14,14 @@ import {
   wallMaxWidth,
   type Board,
   type CeilingSystem,
+  MAKER_LABEL,
   type Maker,
   type Product,
   type WallSystem,
   type Unit,
 } from '../catalog/rigips';
 import { activeBoardLength, boardLengthChoices, pickBoardLengthCm, type BoardSheetPref } from './boardLength';
-import { activeProfileLength, joinsFor, profileLengthChoices, profileMaxStock, profileOverlap, profileStocks, type ProfileLengthPref } from './profileLength';
+import { activeProfileLength, joinsFor, profileFamily, profileLengthChoices, profileMaxStock, profileOverlap, profileStocks, type ProfileLengthPref } from './profileLength';
 import { FIXERS } from '../catalog/atlas';
 import {
   analyzeJunctions,
@@ -70,11 +71,13 @@ export interface Requirement {
   notes?: Record<string, string[]>;
   /** Wieszaki noniuszowe wg zwieszenia: długość w cm (w górę do 5 cm) → sztuki */
   hangerGaps?: Record<string, number>;
+  /** Producent systemu, z którego pochodzi wyliczenie – do nazw profili w zestawieniu (brak = nieznany, np. styki ścian) */
+  maker?: Maker;
 }
 
 const fmtLen = (m: number) => m.toFixed(2).replace('.', ',');
 
-export const emptyReq = (): Requirement => ({ pieces: {}, boardArea: {}, counts: {}, meters: {}, kg: {}, area: {} });
+export const emptyReq = (maker?: Maker): Requirement => ({ pieces: {}, boardArea: {}, counts: {}, meters: {}, kg: {}, area: {}, ...(maker ? { maker } : {}) });
 
 export const add = (rec: Record<string, number>, key: string, v: number) => {
   if (v > 0) rec[key] = (rec[key] ?? 0) + v;
@@ -225,7 +228,7 @@ export function wallRequirement(
   sys: WallSystem = wallSystemById(w.systemId),
   contacts?: ContactModel,
 ): { req: Requirement; info: WallBreakdown } {
-  const req = emptyReq();
+  const req = emptyReq(sys.maker ?? 'rigips');
   const L = wallLength(p, w) / 100;
   const H = w.height / 100;
   const s = w.studSpacing / 100;
@@ -798,7 +801,7 @@ export function ceilingFixerGrid(c: Ceiling, sys: CeilingSystem = ceilingSystemB
 }
 
 function pointFixCeiling(c: Ceiling, sys: CeilingSystem, A: number, P: number): CeilingResult {
-  const req = emptyReq();
+  const req = emptyReq(sys.maker ?? 'rigips');
   const warnings: string[] = [];
   const fixer = sys.fixer ?? FIXERS.L100;
   const bb = bbox(c.points);
@@ -900,7 +903,7 @@ export function ceilingRequirement(
   sys: CeilingSystem = ceilingSystemById(c.systemId),
   fin: FinishingSettings = resolveFinishing(),
 ): CeilingResult {
-  const req = emptyReq();
+  const req = emptyReq(sys.maker ?? 'rigips');
   const A = polygonArea(c.points) / 10000;
   const edges = polygonPerimeterEdges(c.points).map((e) => e / 100);
   const P = edges.reduce((a, b) => a + b, 0);
@@ -1022,25 +1025,20 @@ export interface CutResult {
   joins: number;
 }
 
-/**
- * Rozkrój elementów na sztuki handlowe. Element dłuższy niż najdłuższy profil jest
- * przedłużany: pełne sztuki + dostawka, przy `overlap` > 0 każda dostawka zachodzi
- * na poprzednią sztukę o długość zakładu.
- */
-export function cutPieces(pieces: number[], stocks: number[], overlap = 0): CutResult {
+/** Rozkrój przy jednym wariancie: `joinStock` – sztuki na przedłużenia, `defaultStock` – sztuka na krótkie docinki */
+function cutWith(pieces: number[], stocks: number[], overlap: number, joinStock: number, defaultStock: number): CutResult {
   const sortedStocks = [...stocks].sort((a, b) => a - b);
   const max = sortedStocks[sortedStocks.length - 1];
-  const defaultStock = stocks[0];
   const list: number[] = [];
   const bars: { stock: number; pieces: number[]; free: number }[] = [];
-  const lap = overlap < max / 2 ? overlap : 0;
+  const lap = overlap < joinStock / 2 ? overlap : 0;
   let joins = 0;
   for (const p of pieces) {
     let rest = p;
     // elementy dłuższe niż najdłuższy profil – pełne sztuki + dostawka
     while (rest > max + 1e-9) {
-      bars.push({ stock: max, pieces: [max], free: 0 });
-      rest = rest - max + lap;
+      bars.push({ stock: joinStock, pieces: [joinStock], free: 0 });
+      rest = rest - joinStock + lap;
       joins++;
     }
     if (rest > 0.01) list.push(rest);
@@ -1066,6 +1064,49 @@ export function cutPieces(pieces: number[], stocks: number[], overlap = 0): CutR
     }
   }
   return { bars: bars.map(({ stock, pieces }) => ({ stock, pieces })), joins };
+}
+
+export interface CutOptions {
+  /**
+   * Przedłużenia zawsze z najdłuższej sztuki – gdy miejsca łączników są liczone osobno
+   * z najdłuższego profilu (CD 60: łączniki wzdłużne na rysunkach i w 3D).
+   */
+  fixedJoins?: boolean;
+}
+
+/**
+ * Rozkrój elementów na sztuki handlowe. Element dłuższy niż najdłuższy profil jest
+ * przedłużany: pełne sztuki + dostawka, przy `overlap` > 0 każda dostawka zachodzi
+ * na poprzednią sztukę o długość zakładu.
+ *
+ * Przy kilku długościach (ustawienie „Auto”) sprawdzamy każdą długość na przedłużenia
+ * i na krótkie docinki i bierzemy wariant z najmniejszą liczbą metrów do kupienia
+ * (najmniej odpadu), potem z mniejszą liczbą przedłużeń, mniejszą liczbą różnych długości
+ * i mniejszą liczbą sztuk. Np. UW 8,7 m: 3 × 3,0 m (9 m) zamiast 3 × 4,0 m (12 m).
+ */
+export function cutPieces(pieces: number[], stocks: number[], overlap = 0, opts: CutOptions = {}): CutResult {
+  const uniq = [...new Set(stocks)];
+  const max = Math.max(...uniq);
+  const joinStocks = opts.fixedJoins ? [max] : uniq;
+  const key = (r: CutResult) => {
+    const metres = Math.round(r.bars.reduce((a, b) => a + b.stock, 0) * 100);
+    return [metres, r.joins, new Set(r.bars.map((b) => b.stock)).size, r.bars.length];
+  };
+  let best: CutResult | undefined;
+  let bestKey: number[] = [];
+  // kolejność prób: najpierw dotychczasowy wariant (najdłuższa na przedłużenia, pierwsza długość na docinki) – wygrywa przy remisie
+  const defaults = [stocks[0], ...uniq.filter((s) => s !== stocks[0])];
+  for (const j of [max, ...joinStocks.filter((s) => s !== max)])
+    for (const d of defaults) {
+      const r = cutWith(pieces, uniq, overlap, j, d);
+      const k = key(r);
+      const i = k.findIndex((v, n) => v !== bestKey[n]);
+      if (!best || (i >= 0 && k[i] < bestKey[i])) {
+        best = r;
+        bestKey = k;
+      }
+    }
+  return best ?? { bars: [], joins: 0 };
 }
 
 // ---------------------------------------------------------------------------
@@ -1139,12 +1180,30 @@ export function hangerGapNote(gaps: Record<string, number>): string {
   return `zwieszenie od wierzchu rusztu do stropu: ${parts.join(', ')} – dobierz długość górnej części`;
 }
 
+/**
+ * Nazwa profilu z katalogu („Profil Rigips CW 75”) z producentem systemów, z których
+ * pochodzi: przy systemach Knauf – „Profil Knauf CW 75”. Profile CW/UW/CD/UD są
+ * zamienne między producentami, więc przy kilku producentach (albo ATLAS, który ich
+ * nie produkuje) nazwa jest bez marki: „Profil CW 75”.
+ */
+export function profileName(name: string, makers?: Set<Maker>): string {
+  if (!name.startsWith('Profil Rigips ')) return name;
+  const list = [...(makers ?? [])];
+  const brand = list.length === 1 && list[0] !== 'atlas' ? MAKER_LABEL[list[0]] : '';
+  return name.replace('Profil Rigips ', brand ? `Profil ${brand} ` : 'Profil ');
+}
+
 export function summarize(reqs: Requirement[], wastePct: number, opts: SummarizeOptions = {}): MaterialLine[] {
   const waste = 1 + wastePct / 100;
   const lines: MaterialLine[] = [];
   const merged = emptyReq();
+  /** Producenci systemów, z których pochodzą elementy danego profilu */
+  const pieceMakers = new Map<string, Set<Maker>>();
   for (const r of reqs) {
-    for (const [k, v] of Object.entries(r.pieces)) (merged.pieces[k] ??= []).push(...v);
+    for (const [k, v] of Object.entries(r.pieces)) {
+      (merged.pieces[k] ??= []).push(...v);
+      if (r.maker && v.length) (pieceMakers.get(k) ?? pieceMakers.set(k, new Set()).get(k)!).add(r.maker);
+    }
     for (const key of ['boardArea', 'counts', 'meters', 'kg', 'area'] as const)
       for (const [k, v] of Object.entries(r[key])) add(merged[key], k, v);
     for (const [k, v] of Object.entries(r.boardCutWaste ?? {})) add((merged.boardCutWaste ??= {}), k, v);
@@ -1182,7 +1241,7 @@ export function summarize(reqs: Requirement[], wastePct: number, opts: Summarize
     const choices = profileLengthChoices(pid);
     const pref = activeProfileLength(pid);
     const overlap = profileOverlap(pid);
-    const { bars, joins } = cutPieces(pieces, stocks, overlap);
+    const { bars, joins } = cutPieces(pieces, stocks, overlap, { fixedJoins: profileFamily(pid) === 'CD' });
     const byStock = new Map<number, number>();
     for (const b of bars) byStock.set(b.stock, (byStock.get(b.stock) ?? 0) + 1);
     const totalM = pieces.reduce((a, b) => a + b, 0);
@@ -1200,7 +1259,7 @@ export function summarize(reqs: Requirement[], wastePct: number, opts: Summarize
       const line: MaterialLine = {
         key: `bar-${pid}-${stock}`,
         group: product.group === 'Wykończenie' ? 'Wykończenie' : 'Profile',
-        name: `${product.name}, dł. ${fmtLen(stock)} m`,
+        name: `${profileName(product.name, pieceMakers.get(pid))}, dł. ${fmtLen(stock)} m`,
         qty: count,
         unit: 'szt.',
         pid,
