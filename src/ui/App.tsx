@@ -4,7 +4,7 @@ import { appBoardLength, isBoardLengthPref, setAppBoardLength, setProjectBoardLe
 import { BoardLengthField } from './BoardLengthField';
 import { ProfileLengthsField } from './ProfileLengthsField';
 import { appProfileLengths, setAppProfileLengths, setProjectProfileLengths, type AppProfileLengths } from '../calc/profileLength';
-import { PRODUCT_ALIASES, setCustomSystems, type CustomCatalog } from '../catalog/rigips';
+import { PRODUCT_ALIASES, customSystems, setCustomSystems, type CustomCatalog } from '../catalog/rigips';
 import { createProject, duplicateProject, sampleProject } from '../model/factory';
 import { migrateKeys, type PriceBook } from '../model/prices';
 import type { Project } from '../model/types';
@@ -30,7 +30,9 @@ import { useHistory } from './useHistory';
 import { withLiningBacking } from '../model/backing';
 import { fmtNum } from './wallStyle';
 import { DimInput } from './DimInput';
-import { PomiarImportTile } from './PomiarImport';
+import { BackupNote, OpenFileTile, SaveFileSheet } from './ProjectFile';
+import { backupFile, mergeCustomSystems, mergePrices, projectFile, type ProjectFile } from '../storage/projectFile';
+import { BUILD_INFO, versionLabel } from '../app/version';
 import { maxCeilingHeight } from '../calc/ceilingLevels';
 import { ceilingSystemById } from '../catalog/rigips';
 
@@ -50,6 +52,9 @@ export function App() {
   // długości profili – ustawienie całej aplikacji (projekt może je nadpisać na liście zakupów)
   const [appProfileLen, setAppProfileLen] = useState<AppProfileLengths>(appProfileLengths());
   const hash = useHash();
+  // okno „Zapisz do pliku” (jeden projekt albo kopia wszystkich) i czas ostatniej kopii
+  const [saveFile, setSaveFile] = useState<ProjectFile | null>(null);
+  const [lastBackup, setLastBackup] = useState<number | undefined>(undefined);
 
   const refresh = useCallback(() => listProjects().then(setProjects).catch(() => setProjects([])), []);
   useEffect(() => {
@@ -68,6 +73,7 @@ export function App() {
       setAppProfileLen(appProfileLengths());
       setCatalogVersion((n) => n + 1);
     });
+    getKV<number>('lastBackup').then((t) => typeof t === 'number' && setLastBackup(t));
     getKV<CustomCatalog>('customSystems').then((c) => {
       if (!c) return;
       setCustomSystems(c);
@@ -140,6 +146,31 @@ export function App() {
     await refresh();
   };
 
+  const appVersion = versionLabel(BUILD_INFO);
+  /** Otwarty projekt podajemy wprost (autozapis może być sekundę za ekranem); z listy – świeży z bazy */
+  const saveProjectFile = (p: Project) => setSaveFile(projectFile(p, customSystems(), { app: appVersion }));
+  const saveListedProjectFile = async (p: Project) => saveProjectFile((await getProject(p.id)) ?? p);
+  const saveBackup = async () => setSaveFile(backupFile(await listProjects(), customSystems(), prices, { app: appVersion }));
+  const onFileSaved = () => {
+    if (saveFile?.kind !== 'kopia') return;
+    const t = Date.now();
+    setLastBackup(t);
+    setKV('lastBackup', t);
+  };
+  /** Wczytanie pliku: najpierw systemy własne i ceny (wyliczenia ich potrzebują), potem projekty */
+  const importFile = async (file: ProjectFile, save: Project[]) => {
+    const m = mergeCustomSystems(customSystems(), file.customSystems);
+    if (m.added) saveCustom(m.catalog);
+    if (file.prices && Object.keys(file.prices).length)
+      setPrices((prev) => {
+        const next = mergePrices(prev, file.prices);
+        setKV('prices', next);
+        return next;
+      });
+    for (const p of save) await saveProject(p);
+    await refresh();
+  };
+
   const current = projects?.find((p) => p.id === openId);
 
   // przycisk Wstecz: najpierw zamyka katalog, potem diagnostykę dalmierza
@@ -172,6 +203,7 @@ export function App() {
             refresh();
           }}
           onDelete={() => remove(current)}
+          onSaveFile={saveProjectFile}
         />
       ) : (
         <Home
@@ -183,6 +215,10 @@ export function App() {
           onDelete={remove}
           onDuplicate={duplicate}
           onRename={rename}
+          onSaveFile={saveListedProjectFile}
+          onBackup={saveBackup}
+          lastBackup={lastBackup}
+          onImport={importFile}
           onOpenCatalog={() => setCatalogOpen(true)}
           appBoardLen={appBoardLen}
           setAppBoardLen={saveBoardLen}
@@ -191,6 +227,7 @@ export function App() {
         />
       )}
       </div>
+      {saveFile && <SaveFileSheet file={saveFile} onClose={() => setSaveFile(null)} onSaved={onFileSaved} />}
       {removed && <UndoToast name={removed.name} onUndo={undoRemove} onDismiss={() => setRemoved(null)} />}
       <UpdatePrompt />
       <ExitHint />
@@ -218,6 +255,10 @@ function Home({
   onDelete,
   onDuplicate,
   onRename,
+  onSaveFile,
+  onBackup,
+  lastBackup,
+  onImport,
   onOpenCatalog,
   appBoardLen,
   setAppBoardLen,
@@ -237,6 +278,10 @@ function Home({
   onDelete: (p: Project) => void;
   onDuplicate: (p: Project) => void;
   onRename: (p: Project, name: string) => void;
+  onSaveFile: (p: Project) => void;
+  onBackup: () => void;
+  lastBackup: number | undefined;
+  onImport: (file: ProjectFile, save: Project[]) => Promise<void>;
 }) {
   useBack(quick, () => setQuick(false));
   return (
@@ -273,7 +318,7 @@ function Home({
             <strong>Katalog systemów</strong>
             <span>Ściany i sufity Rigips, Norgips i ATLAS M-System 3G, zużycie na m², systemy własne</span>
           </button>
-          <PomiarImportTile onOpen={onOpen} />
+          <OpenFileTile local={projects ?? []} onOpen={onOpen} onSelect={onSelect} onImport={onImport} />
         </div>
       )}
 
@@ -283,13 +328,16 @@ function Home({
           <p className="muted">Wczytywanie…</p>
         ) : projects.length === 0 ? (
           <div className="empty">
-            <p>Nie masz jeszcze projektów. Projekty zapisują się tylko na tym urządzeniu.</p>
+            <p>Nie masz jeszcze projektów. Projekty zapisują się tylko na tym urządzeniu – projekt z innego telefonu lub komputera wczytasz przez „Otwórz z pliku”.</p>
             <button className="btn" onClick={() => onOpen(sampleProject())}>
               Otwórz projekt przykładowy
             </button>
           </div>
         ) : (
-          <ProjectList projects={projects} onSelect={onSelect} onDelete={onDelete} onDuplicate={onDuplicate} onRename={onRename} />
+          <>
+            <ProjectList projects={projects} onSelect={onSelect} onDelete={onDelete} onDuplicate={onDuplicate} onRename={onRename} onSaveFile={onSaveFile} />
+            <BackupNote lastBackup={lastBackup} onBackup={onBackup} />
+          </>
         )}
       </section>
 
@@ -326,6 +374,7 @@ function ProjectView({
   onOpenCatalog,
   onClose,
   onDelete,
+  onSaveFile,
 }: {
   initial: Project;
   catalogVersion: number;
@@ -338,6 +387,7 @@ function ProjectView({
   setPrice: (k: string, v: number | undefined) => void;
   onClose: () => void;
   onDelete: () => void;
+  onSaveFile: (p: Project) => void;
 }) {
   const { project, update, commit, undo, redo, canUndo, canRedo } = useHistory(initial, withLiningBacking);
   const [startTab] = useState<Tab>(initial.walls.length + initial.ceilings.length + (initial.attics?.length ?? 0) ? 'list' : 'plan');
@@ -573,6 +623,10 @@ function ProjectView({
             <hr />
             <button className="btn" onClick={onOpenCatalog}>
               Katalog systemów i systemy własne
+            </button>
+            <hr />
+            <button className="btn" onClick={() => onSaveFile(project)}>
+              Zapisz projekt do pliku / wyślij
             </button>
             <hr />
             <button className="btn danger" onClick={onDelete}>

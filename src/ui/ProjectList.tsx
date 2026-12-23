@@ -13,10 +13,11 @@ interface Props {
   onDelete: (p: Project) => void;
   onDuplicate: (p: Project) => void;
   onRename: (p: Project, name: string) => void;
+  onSaveFile: (p: Project) => void;
 }
 
 /** Lista projektów: przesunięcie wiersza w bok usuwa projekt (z opcją Cofnij), menu „⋯” – nazwa, kopia, usuwanie */
-export function ProjectList({ projects, onSelect, onDelete, onDuplicate, onRename }: Props) {
+export function ProjectList({ projects, onSelect, onDelete, onDuplicate, onRename, onSaveFile }: Props) {
   const [menuId, setMenuId] = useState<string | null>(null);
   const [renameId, setRenameId] = useState<string | null>(null);
 
@@ -52,6 +53,7 @@ export function ProjectList({ projects, onSelect, onDelete, onDuplicate, onRenam
           onClose={() => setMenuId(null)}
           onRename={(p) => setRenameId(p.id)}
           onDuplicate={onDuplicate}
+          onSaveFile={onSaveFile}
           onDelete={onDelete}
         />
       )}
@@ -191,12 +193,14 @@ function ProjectMenu({
   onClose,
   onRename,
   onDuplicate,
+  onSaveFile,
   onDelete,
 }: {
   project: Project | undefined;
   onClose: () => void;
   onRename: (p: Project) => void;
   onDuplicate: (p: Project) => void;
+  onSaveFile: (p: Project) => void;
   onDelete: (p: Project) => void;
 }) {
   useBack(true, onClose);
@@ -214,6 +218,9 @@ function ProjectMenu({
         </button>
         <button className="btn" onClick={act(onDuplicate)}>
           Duplikuj
+        </button>
+        <button className="btn" onClick={act(onSaveFile)}>
+          Zapisz do pliku / wyślij
         </button>
         <button className="btn danger" onClick={act(onDelete)}>
           Usuń

@@ -1,0 +1,40 @@
+/* Zapis do pliku / otwieranie z pliku (ProjectFile.tsx) */
+.file-sheet .sheet-title {
+  white-space: normal;
+}
+.file-sheet p {
+  margin: 0 0 4px;
+}
+.file-done {
+  overflow-wrap: anywhere;
+}
+.file-error {
+  color: var(--danger);
+}
+.file-compare {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 12px;
+  margin: 0 0 8px;
+}
+.file-compare dt {
+  color: var(--muted);
+}
+.file-compare dd {
+  margin: 0;
+}
+.backup-note {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px dashed var(--border);
+  border-radius: var(--radius-sm);
+}
+.backup-note p {
+  margin: 0;
+  flex: 1 1 220px;
+}
