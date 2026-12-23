@@ -2,7 +2,7 @@ import { AtticEditor } from './AtticEditor';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useBack } from './back';
 import { ceilingSystemById, wallSystemById } from '../catalog/rigips';
-import { liningKey, summarize, type ProjectCalc } from '../calc/materials';
+import { liningKey, summarize, unitLabel, type ProjectCalc } from '../calc/materials';
 import { dist, isNewWall, sameOutline, wallEnds } from '../geometry/geometry';
 import { deleteWall, insertOpening, offsetAlongWall, setWallLength, splitWall, toggleOpeningKind } from '../model/ops';
 import { createCeiling } from '../model/factory';
@@ -720,7 +720,7 @@ function Inspector({
                   {lines.map((l) => (
                     <li key={l.key}>
                       <span>{l.name}</span>
-                      <strong>{l.packs ? `${l.packs} ${l.packUnit}` : `${fmtQty(l.qty)} ${l.unit}`}</strong>
+                      <strong>{l.packs ? `${l.packs} ${unitLabel(l.packs, l.packUnit ?? '')}` : `${fmtQty(l.qty)} ${l.unit}`}</strong>
                     </li>
                   ))}
                 </ul>
@@ -862,7 +862,7 @@ function Inspector({
                   <li key={l.key}>
                     <span>{l.name}</span>
                     <strong>
-                      {l.packs ? `${l.packs} ${l.packUnit}` : `${fmtQty(l.qty)} ${l.unit}`}
+                      {l.packs ? `${l.packs} ${unitLabel(l.packs, l.packUnit ?? '')}` : `${fmtQty(l.qty)} ${l.unit}`}
                     </strong>
                   </li>
                 ))}

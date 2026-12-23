@@ -849,7 +849,10 @@ export function PlanCanvas(props: Props) {
           {gridLines.map((l, i) => (
             <line
               key={i}
-              {...l}
+              x1={l.x1}
+              y1={l.y1}
+              x2={l.x2}
+              y2={l.y2}
               className={l.major ? 'grid-major' : 'grid-minor'}
               strokeWidth={(l.major ? 1 : 0.6) / view.z}
             />

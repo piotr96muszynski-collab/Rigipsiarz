@@ -43,6 +43,13 @@ export function QuickForm({ onCreate, onCancel }: Props) {
       className="card quick"
       onSubmit={(e) => {
         e.preventDefault();
+        // pole z błędem (np. „abc” albo wymiar spoza zakresu) trzyma starą wartość – nie liczymy z niej po cichu
+        const bad = e.currentTarget.querySelector<HTMLInputElement>('input[aria-invalid="true"]');
+        if (bad) {
+          bad.focus();
+          bad.scrollIntoView({ block: 'center' });
+          return;
+        }
         onCreate(isAttic ? quickAtticProject(attic) : quickProject(q));
       }}
     >

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { materialsToCsv, type MaterialLine } from '../calc/materials';
+import { materialsToCsv, unitLabel, type MaterialLine } from '../calc/materials';
 import { formatPLN, priceLines, storeSearchUrl, type PriceBook } from '../model/prices';
 import type { Project } from '../model/types';
 import { appProfileLength, profileLengthLabel, type ProfileLengthPref } from '../calc/profileLength';
@@ -101,7 +101,7 @@ export function ShoppingList({ project, lines, prices, setPrice, update }: Props
       ...groups.flatMap(([g, ls]) => [
         '',
         g.toUpperCase(),
-        ...ls.map((l) => `${bought[l.key] ? '✓' : '☐'} ${l.name}: ${fmtQty(l.buyQty)} ${l.buyUnit}${l.packs ? ` (${l.qty} ${l.unit})` : ''}`),
+        ...ls.map((l) => `${bought[l.key] ? '✓' : '☐'} ${l.name}: ${fmtQty(l.buyQty)} ${unitLabel(l.buyQty, l.buyUnit)}${l.packs ? ` (${fmtQty(l.qty)} ${l.unit})` : ''}`),
       ]),
     ].join('\n');
 
@@ -212,7 +212,7 @@ export function ShoppingList({ project, lines, prices, setPrice, update }: Props
                 </div>
                 <div className="item-qty">
                   <strong>{fmtQty(l.buyQty)}</strong>
-                  <span>{l.buyUnit}</span>
+                  <span>{unitLabel(l.buyQty, l.buyUnit)}</span>
                 </div>
               </li>
             ))}

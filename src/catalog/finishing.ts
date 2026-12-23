@@ -556,7 +556,10 @@ export interface FinishingSettings {
   externalOdd: string;
   internal: string;
   internalOdd: string;
+  /** Ościeża okien */
   opening: string;
+  /** Ościeża drzwi – domyślnie bez narożników, bo krawędź zakrywa ościeżnica */
+  door: string;
   /** Styk ściany z istniejącym murem */
   masonry: string;
   /** Styk ściany ze stropem */
@@ -573,6 +576,7 @@ export const DEFAULT_FINISHING: FinishingSettings = {
   internal: 'paper-tape',
   internalOdd: 'nocoat',
   opening: 'alu-perf',
+  door: 'none',
   masonry: 'separating',
   slab: 'separating',
   ceilingEdge: 'separating',

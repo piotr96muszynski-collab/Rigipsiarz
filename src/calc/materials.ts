@@ -1055,7 +1055,12 @@ export function cutPieces(pieces: number[], stocks: number[], overlap = 0): CutR
       bin.free -= p + KERF;
     } else {
       // długie elementy: najkrótsza pasująca sztuka; krótkie: standardowa długość
-      const stock = p > defaultStock ? (sortedStocks.find((s) => s >= p - 1e-9) ?? max) : defaultStock;
+      // krótkie docinki bierzemy z długości, której w tym zakupie jest już najwięcej – bez jednej sztuki „z innej półki”
+      const counts = new Map<number, number>();
+      for (const b of bars) if (b.stock >= p + KERF - 1e-9) counts.set(b.stock, (counts.get(b.stock) ?? 0) + 1);
+      const common = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0];
+      const short = common ?? defaultStock;
+      const stock = p > short ? (sortedStocks.find((s) => s >= p - 1e-9) ?? max) : short;
       const fit = p >= stock * 0.7 ? (sortedStocks.find((s) => s >= p - 1e-9) ?? stock) : stock;
       bars.push({ stock: fit, pieces: [p], free: fit - p - KERF });
     }
@@ -1328,6 +1333,18 @@ export function calculateProject(p: Project): ProjectCalc {
   return { walls, linings, ceilings, attics, joints, total, stats: { wallLengthM, wallAreaM2, ceilingAreaM2, openings, liningAreaM2, atticAreaM2 } };
 }
 
+const UNIT_FORMS: Record<string, [string, string]> = { worek: ['worki', 'worków'], rolka: ['rolki', 'rolek'] };
+
+/** Jednostka odmieniona przez liczbę: 1 worek, 2 worki, 5 worków; skróty (szt., opak., mb) bez zmian */
+export function unitLabel(qty: number, unit: string): string {
+  const forms = UNIT_FORMS[unit];
+  if (!forms || qty === 1) return unit;
+  if (!Number.isInteger(qty)) return forms[0];
+  const d = qty % 10;
+  const t = qty % 100;
+  return d >= 2 && d <= 4 && !(t >= 12 && t <= 14) ? forms[0] : forms[1];
+}
+
 export function materialsToCsv(lines: MaterialLine[]): string {
   const esc = (s: string) => `"${s.replace(/"/g, '""')}"`;
   const rows = [['Grupa', 'Materiał', 'Ilość', 'Jednostka', 'Opakowania', 'Uwagi']];
@@ -1337,7 +1354,7 @@ export function materialsToCsv(lines: MaterialLine[]): string {
       l.name,
       String(l.qty).replace('.', ','),
       l.unit,
-      l.packs ? `${l.packs} ${l.packUnit}` : '',
+      l.packs ? `${l.packs} ${unitLabel(l.packs, l.packUnit ?? '')}` : '',
       l.note ?? '',
     ]);
   return rows.map((r) => r.map(esc).join(';')).join('\n');
