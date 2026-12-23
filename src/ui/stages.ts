@@ -30,10 +30,8 @@ export function stagesFor(_wide = false): Stage[] {
     {
       id: 'materialy',
       label: 'Zakupy',
-      views: [
-        { id: 'list', label: 'Zakupy' },
-        { id: 'joints', label: 'Wykończenie' },
-      ],
+      // Wykończenie (masa, narożniki) otwiera się z listy zakupów – bez drugiego przełącznika
+      views: [{ id: 'list', label: 'Zakupy' }],
     },
     {
       id: 'montaz',
@@ -46,8 +44,13 @@ export function stagesFor(_wide = false): Stage[] {
   ];
 }
 
+/** Widoki otwierane z wnętrza innego widoku (bez własnej zakładki), z widokiem, do którego wracają */
+export const SUBVIEWS: Partial<Record<Tab, Tab>> = { joints: 'list' };
+
 /** Etap, do którego należy widok; ustawienia są poza etapami */
 export function stageOf(tab: Tab): StageId | undefined {
+  const parent = SUBVIEWS[tab];
+  if (parent) return stageOf(parent);
   return stagesFor(false).find((s) => s.views.some((v) => v.id === tab))?.id;
 }
 

@@ -16,7 +16,7 @@ import { PlanTab } from './PlanTab';
 import { ProjectList, UndoToast } from './ProjectList';
 import { LaserButton } from './LaserButton';
 import { BACK_ICON, NavIcon, SETTINGS_ICON, StageBar, ViewSwitch } from './StageNav';
-import { stageOf, stagesFor, viewForStage, type StageId, type Tab } from './stages';
+import { SUBVIEWS, stageOf, stagesFor, viewForStage, type StageId, type Tab } from './stages';
 import { LaserDiagnostics } from './LaserDiagnostics';
 import { QuickForm } from './QuickForm';
 import { ShoppingList } from './ShoppingList';
@@ -459,7 +459,12 @@ function ProjectView({
   const homeTab = startTab;
 
   // przycisk Wstecz: z innej zakładki wraca do startowej, a stamtąd do listy projektów
-  useBack(true, () => (activeTab !== homeTab ? setTab(startTab) : onClose()));
+  // z wykończenia wraca do zakupów, z których się je otwiera
+  useBack(true, () => {
+    const parent = SUBVIEWS[activeTab];
+    if (parent) return setTab(parent);
+    return activeTab !== homeTab ? setTab(startTab) : onClose();
+  });
 
   // pełny ekran tylko dla planera i widoku 3D; rejestrowany po Wstecz projektu, więc zamyka się pierwszy
   const imm = useImmersive();
@@ -507,7 +512,19 @@ function ProjectView({
         </div>
       </header>
 
-      {views ? views.length > 1 && <ViewSwitch views={views} active={tab} onSelect={go} /> : <h2 className="view-title">Ustawienia projektu</h2>}
+      {SUBVIEWS[tab] ? (
+        <div className="subview-head">
+          <button className="btn subview-back" onClick={() => setTab(SUBVIEWS[tab]!)}>
+            <NavIcon d={BACK_ICON} />
+            Zakupy
+          </button>
+          <h2 className="view-title">Wykończenie</h2>
+        </div>
+      ) : views ? (
+        views.length > 1 && <ViewSwitch views={views} active={tab} onSelect={go} />
+      ) : (
+        <h2 className="view-title">Ustawienia projektu</h2>
+      )}
 
       {tab === 'list' && (
       <div className="stats">
@@ -555,7 +572,16 @@ function ProjectView({
         {tab === 'list' && (
           <div className="split solo-list">
             <div className="side">
-              <ShoppingList project={project} lines={calc.total} prices={prices} setPrice={setPrice} update={update} />
+              <ShoppingList
+                project={project}
+                calc={calc}
+                lines={calc.total}
+                prices={prices}
+                setPrice={setPrice}
+                update={update}
+                onOpenFinishing={() => setTab('joints')}
+                onOpenElements={() => go('plan')}
+              />
             </div>
           </div>
         )}
