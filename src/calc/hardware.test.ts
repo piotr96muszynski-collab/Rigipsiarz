@@ -3,11 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { bracketPositions, liningLayout } from './layout';
 import { calculateProject, ceilingCrossings, liningKey } from './materials';
 import { buildContacts } from '../geometry/contacts';
+import { CEILING_SYSTEMS } from '../catalog/rigips';
+import { ceilingLevels } from './ceilingLevels';
 import { interiorSide } from '../geometry/geometry';
 import { createCeiling, createLining, createOpening, createProject } from '../model/factory';
 import { addWall } from '../model/ops';
 import type { Project } from '../model/types';
-import { buildModel3D, type BoxPart, type CylPart } from '../view3d/model3d';
+import { buildModel3D, type CylPart, type HardwarePart } from '../view3d/model3d';
 
 const pts = [
   { x: 0, y: 0 },
@@ -97,8 +99,15 @@ describe('uchwyty ES okładziny muru', () => {
     const parts = buildModel3D(p).parts.filter((x) => x.owner === w.id);
     const anchors = parts.filter((x): x is CylPart => x.type === 'cyl' && x.mat === 'anchor');
     expect(anchors).toHaveLength(l.brackets!.points.length);
-    // blacha + dwa ramiona na uchwyt
-    expect(parts.filter((x) => x.type === 'box' && x.mat === 'hanger')).toHaveLength(l.brackets!.points.length * 3);
+    // jeden uchwyt ES na punkt: początek na krawędzi CD, blacha na licu muru
+    const es = parts.filter((x): x is HardwarePart => x.type === 'hw' && x.mat === 'hanger');
+    expect(es).toHaveLength(l.brackets!.points.length);
+    expect(es.every((x) => x.kind === 'es')).toBe(true);
+    for (const [i, a] of anchors.entries()) {
+      const tip = [0, 1, 2].map((k) => es[i].o[k] + es[i].y[k] * es[i].len);
+      // kołek siedzi w murze 2 cm za blachą uchwytu, na tej samej osi
+      expect(Math.hypot(tip[0] - a.c[0], tip[1] - a.c[1], tip[2] - a.c[2])).toBeCloseTo(0.02, 3);
+    }
     const segs = l.studs.reduce((a, s) => a + s.segments.length, 0);
     expect(parts.filter((x) => x.type === 'box' && x.mat === 'cdMain')).toHaveLength(segs);
     for (const [i, a] of anchors.entries()) expect(a.c[1]).toBeCloseTo(l.brackets!.points[i].y);
@@ -112,16 +121,18 @@ describe('łączniki i wieszaki sufitu w 3D', () => {
     p.ceilings = [c];
     return { p, c };
   };
-  const conn = (p: Project) => buildModel3D(p).parts.filter((x): x is BoxPart => x.type === 'box' && x.mat === 'connector');
+  const conn = (p: Project) => buildModel3D(p).parts.filter((x): x is HardwarePart => x.type === 'hw' && x.mat === 'connector');
 
   it('dwupoziomowy: łącznik krzyżowy na każdym skrzyżowaniu, liczba = zestawienie', () => {
     const { p, c } = ceiling('S-CD-2P-1');
     const n = ceilingCrossings(c).length;
     expect(n).toBeGreaterThan(0);
     expect(calculateProject(p).ceilings.get(c.id)!.req.counts.LACZNIK_KRZ).toBe(n);
-    // strzemię + dwa ramiona; sufit 5 m – profile 4 m dostają łączniki wzdłużne
+    // jeden element na łącznik; sufit 5 m – profile 4 m dostają łączniki wzdłużne
     const splices = calculateProject(p).ceilings.get(c.id)!.req.counts.LACZNIK_WZDL ?? 0;
-    expect(conn(p)).toHaveLength(n * 3 + splices);
+    expect(conn(p).filter((x) => x.kind === 'cross')).toHaveLength(n);
+    expect(conn(p).filter((x) => x.kind === 'splice')).toHaveLength(splices);
+    expect(conn(p)).toHaveLength(n + splices);
   });
 
   it('jednopoziomowy: dwa łączniki na skrzyżowanie', () => {
@@ -129,12 +140,55 @@ describe('łączniki i wieszaki sufitu w 3D', () => {
     const n = ceilingCrossings(c).length;
     expect(calculateProject(p).ceilings.get(c.id)!.req.counts.LACZNIK_JEDNO).toBe(n * 2);
     const splices = calculateProject(p).ceilings.get(c.id)!.req.counts.LACZNIK_WZDL ?? 0;
+    expect(conn(p).filter((x) => x.kind === 'level')).toHaveLength(n * 2);
     expect(conn(p)).toHaveLength(n * 2 + splices);
   });
 
   it('wieszaki w 3D tyle, ile w zestawieniu', () => {
     const { p, c } = ceiling('S-CD-2P-1');
-    const hangers = buildModel3D(p).parts.filter((x) => x.type === 'box' && x.mat === 'hanger');
+    const hangers = buildModel3D(p).parts.filter((x) => x.type === 'hw' && x.mat === 'hanger');
     expect(hangers).toHaveLength(calculateProject(p).ceilings.get(c.id)!.req.counts.WIESZAK_NONIUSZ);
+  });
+});
+
+describe('osprzęt w 3D wg systemu', () => {
+  const kinds = (p: Project, mat: 'hanger' | 'connector') => [
+    ...new Set(buildModel3D(p).parts.filter((x): x is HardwarePart => x.type === 'hw' && x.mat === mat).map((x) => x.kind)),
+  ];
+  const ceil = (systemId: string) => {
+    const p = createProject();
+    p.ceilings = [createCeiling(p, pts, { systemId, height: 250 })];
+    return p;
+  };
+
+  it('sufit podwieszany: wieszak noniuszowy; na uchwytach ES: uchwyt od CD do stropu', () => {
+    expect(kinds(ceil('S-CD-2P-1'), 'hanger')).toEqual(['nonius']);
+    const p = ceil('S-ES-1');
+    expect(kinds(p, 'hanger')).toEqual(['es']);
+    const lv = ceilingLevels(p.ceilings[0]);
+    for (const h of buildModel3D(p).parts.filter((x): x is HardwarePart => x.type === 'hw' && x.mat === 'hanger'))
+      expect(h.o[1] + h.len).toBeCloseTo(Math.max(lv.slab / 100, h.o[1] + 0.01), 3);
+  });
+
+  it('ten sam rodzaj elementu u każdego producenta', () => {
+    const makers = new Map<string, Set<string>>();
+    for (const sys of CEILING_SYSTEMS) {
+      if (sys.kind !== 'two-level' || sys.profiles || sys.atticFrame) continue;
+      const set = makers.get(sys.maker ?? 'rigips') ?? makers.set(sys.maker ?? 'rigips', new Set()).get(sys.maker ?? 'rigips')!;
+      if (set.size) continue;
+      const p = ceil(sys.id);
+      set.add([...kinds(p, 'hanger'), ...kinds(p, 'connector').filter((k) => k !== 'splice')].join('+'));
+    }
+    expect(makers.size).toBeGreaterThan(1);
+    for (const set of makers.values()) expect([...set]).toEqual(['nonius+cross']);
+  });
+
+  it('słupek UA przy otworze: kątownik przy posadzce i przy stropie, tyle co w zestawieniu', () => {
+    const p = createProject();
+    const w = addWall(p, { x: 0, y: 0 }, { x: 400, y: 0 })!;
+    w.openings.push(createOpening('door', 150));
+    const angles = buildModel3D(p).parts.filter((x): x is HardwarePart => x.type === 'hw' && x.kind === 'uaAngle');
+    expect(angles).toHaveLength(calculateProject(p).walls.get(w.id)!.req.counts.KATUA);
+    expect(angles.map((x) => x.y[1]).sort()).toEqual([-1, -1, 1, 1]);
   });
 });

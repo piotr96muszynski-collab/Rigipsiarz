@@ -13,7 +13,7 @@ import {
 } from './profileLength';
 import { createCeiling, createProject, createWall, uid } from '../model/factory';
 import type { Project } from '../model/types';
-import { buildModel3D, type BoxPart } from '../view3d/model3d';
+import { buildModel3D } from '../view3d/model3d';
 
 function wall(lengthCm: number, heightCm: number): Project {
   const p = createProject();
@@ -129,7 +129,7 @@ describe('ściana 3,5 m: CW po 3,5 / 3,0 / 4,0 m', () => {
 });
 
 describe('sufit 7 m: CD 60 po 3 m zamiast 4 m', () => {
-  const connectors = (p: Project) => buildModel3D(p).parts.filter((x): x is BoxPart => x.type === 'box' && x.mat === 'connector').length;
+  const connectors = (p: Project) => buildModel3D(p).parts.filter((x) => x.type === 'hw' && x.mat === 'connector').length;
   it('więcej łączników wzdłużnych – w zestawieniu, na rysunku i w 3D tyle samo', () => {
     const p = ceiling(700, 400);
     const c = p.ceilings[0];

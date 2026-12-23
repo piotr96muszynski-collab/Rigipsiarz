@@ -212,7 +212,7 @@ describe('poddasze w 3D', () => {
     const boxes = m.parts.filter((x) => x.type === 'box');
     const lines = r.grid.surfaces.reduce((n, g) => n + g.cd.length, 0);
     expect(boxes.filter((x) => x.mat === 'cdMain')).toHaveLength(lines);
-    expect(boxes.filter((x) => x.mat === 'hanger')).toHaveLength(r.hangers);
+    expect(m.parts.filter((x) => x.type === 'hw' && x.mat === 'hanger')).toHaveLength(r.hangers);
     // płyty: każdy element z rozkładu (ten sam co na rysunku i liście zakupów) to osobna bryła
     const pieces = r.boards.surfaces.flatMap((s) => s.layers.flatMap((l) => l.pieces));
     const plates = boxes.filter((x) => x.mat.startsWith('board:')) as BoxPart[];
@@ -244,11 +244,12 @@ describe('poddasze w 3D', () => {
     p.attics![0].systemId = 'SN-P-ESDK-1';
     p.attics![0].boardId = 'SN-EXP12.5';
     const r = atticRequirement(p.attics![0]);
-    const boxes = buildModel3D(p).parts.filter((x) => x.type === 'box');
+    const all = buildModel3D(p).parts;
+    const boxes = all.filter((x) => x.type === 'box');
     const lines = r.grid.surfaces.reduce((n, g) => n + g.cd.length, 0);
     expect(boxes.filter((x) => x.mat === 'cdSec')).toHaveLength(lines);
+    expect(all.filter((x) => x.type === 'hw' && x.mat === 'hanger' && x.kind === 'es')).toHaveLength(r.hangers);
     expect(boxes.filter((x) => x.mat === 'cdMain')).toHaveLength(r.grid.rafters.length * r.grid.surfaces.length);
-    expect(boxes.filter((x) => x.mat === 'hanger')).toHaveLength(r.hangers);
   });
 
   it('skosy są pochylone o kąt dachu, sufit poziomy na wysokości jętek', () => {
@@ -304,7 +305,7 @@ describe('poddasze z narożnikami i koszami w 3D', () => {
     const carriers = r.grid.roof!.faces.reduce((n, g) => n + (g.carriers?.length ?? 0), 0) + r.grid.roof!.lineProfiles.length;
     expect(beams.filter((b) => b.mat === 'cdMain')).toHaveLength(carriers);
     expect(beams.filter((b) => b.mat === 'cdSec')).toHaveLength(r.grid.roof!.faces.reduce((n, g) => n + g.cd.length, 0));
-    expect(beams.filter((b) => b.mat === 'hanger')).toHaveLength(r.hangers);
+    expect(buildModel3D(quickAtticProject(a)).parts.filter((x) => x.type === 'hw' && x.mat === 'hanger')).toHaveLength(r.hangers);
   });
 
   it('okładziny ścianek kolankowych i szczytu przy narożniku w 3D', () => {
