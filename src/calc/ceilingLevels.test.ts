@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ceilingSystemById } from '../catalog/rigips';
 import { createCeiling, createExistingWall, createProject, fitCeilingHeight, uid } from '../model/factory';
 import type { Project } from '../model/types';
-import { buildModel3D, type BoxPart } from '../view3d/model3d';
+import { buildModel3D, type BoxPart, type HardwarePart } from '../view3d/model3d';
 import { ceilingDepth, ceilingLevels, hangerGapClass, maxCeilingHeight } from './ceilingLevels';
 import { calculateProject } from './materials';
 
@@ -109,9 +109,12 @@ describe('UD kotwiony do ścian i wieszaki do stropu', () => {
       expect(u.c[1] + u.s[1] / 2).toBeLessThan(3);
     }
     // wieszak: od wierzchu nośnego CD do spodu stropu
-    const hangers = parts.filter((x) => x.mat === 'hanger');
+    const hangers = buildModel3D(p).parts.filter((x): x is HardwarePart => x.type === 'hw' && x.mat === 'hanger');
     expect(hangers.length).toBeGreaterThan(0);
-    for (const h of hangers) expect(h.c[1] + h.s[1] / 2).toBeCloseTo(3, 3);
+    for (const h of hangers) {
+      expect(h.kind).toBe('nonius');
+      expect(h.o[1] + h.len).toBeCloseTo(3, 3);
+    }
   });
 
   it('ściany niższe niż UD – ostrzeżenie w wyliczeniu sufitu', () => {

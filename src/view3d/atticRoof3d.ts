@@ -13,13 +13,12 @@ import { ceilingVaporSpec, vaporBarrierOn } from '../calc/vaporBarrier';
 import type { Attic, Point } from '../model/types';
 import { atticRoofWallFaces } from '../calc/atticRoofWalls';
 import { atticWallLayout } from '../calc/atticWalls';
-import type { Layer3D, MatKey, Part3D } from './model3d';
+import { atticHangerKind, hardwarePart, type Layer3D, type MatKey, type Part3D } from './model3d';
 import { profileFor, type WebSide } from './profiles';
 
 type V3 = [number, number, number];
 const CD_W = 0.06;
 const UD_W = 0.028;
-const ES_W = 0.07;
 const VAPOR_T = 0.002;
 const JETKA_H = 0.14;
 
@@ -95,6 +94,18 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
     return sub(on(fc, faceToPlan(fc, at.t + d.t, at.s + d.s), 0), on(fc, faceToPlan(fc, at.t, at.s), 0));
   };
 
+  /**
+   * Wieszak na profilu: `p` – punkt na osi profilu w rzucie (cm), `axis` – kierunek profilu, `side` – kierunek w poprzek
+   * (do boku krokwi), `top` – otwarta strona profilu od lica płyt. Uchwyt ES pod krokwią (zawsze pod profilem nośnym),
+   * pozostałe wieszaki – blacha przy boku krokwi z 4 cm zakładu.
+   */
+  const hanger = (fc: RoofFace, p: P2, axis: V3, top: number, onCarrier: boolean) => {
+    const kind = atticHangerKind(grid.frame.hanger, onCarrier);
+    const gapTo = Math.max(0.004, depth - top);
+    const o = on(fc, p, top);
+    parts.push(hardwarePart('ceilingFrame', 'hanger', kind, kind === 'es' ? o : addv(o, axis, rw / 2 + 0.001), axis, normalOf(fc), kind === 'es' ? gapTo : gapTo + 0.04, owner));
+  };
+
   // okna dachowe i rozkład płyt (ten sam co na rysunkach i liście zakupów)
   const wins = atticWindowGeometry(a, grid).list;
   const layout = roofBoardLayout(a, sys, grid, roofWindowHoles(wins, grid.roof));
@@ -124,11 +135,9 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
         beam('ceilingFrame', pMat, onTS(fc, t0, l.s, tb + pH / 2), onTS(fc, t1, l.s, tb + pH / 2), n, pW, pH, 'a-', [i === 0 ? cutDir(fc, A, A, B, l.cut0) : undefined, i === segs.length - 1 ? cutDir(fc, B, A, B, l.cut1) : undefined]),
       );
       if (grid.frame.hanger && !carrier) {
-        const hh = Math.max(0.03, depth - tb + 0.04);
         for (const t of l.fix) {
-          const p = faceToPlan(fc, t + a.rafterWidth / 2 + 0.2, l.s);
           const along = unit(sub(on(fc, faceToPlan(fc, t + 1, l.s), 0), on(fc, faceToPlan(fc, t, l.s), 0)));
-          beam('ceilingFrame', 'hanger', on(fc, p, tb), on(fc, p, tb + hh), along, ES_W, 0.004);
+          hanger(fc, faceToPlan(fc, t, l.s), along, tb + pH, false);
         }
       }
     }
@@ -138,12 +147,8 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
       const B = { t: c.t, s: c.s1 };
       beam('ceilingFrame', 'cdMain', on(fc, faceToPlan(fc, c.t, c.s0), tb + pH + cH / 2), on(fc, faceToPlan(fc, c.t, c.s1), tb + pH + cH / 2), n, cW, cH, 'a-', [cutDir(fc, A, A, B, c.cut0), cutDir(fc, B, A, B, c.cut1)]);
       if (!grid.frame.hanger) continue;
-      const hh = Math.max(0.03, depth - tb - pH + 0.04);
       const across = unit(sub(on(fc, faceToPlan(fc, c.t, c.s0 + 1), 0), on(fc, faceToPlan(fc, c.t, c.s0), 0)));
-      for (const s of c.fix) {
-        const p = faceToPlan(fc, c.t + a.rafterWidth / 2 + 0.2, s);
-        beam('ceilingFrame', 'hanger', on(fc, p, tb + pH), on(fc, p, tb + pH + hh), across, ES_W, 0.004);
-      }
+      for (const s of c.fix) hanger(fc, faceToPlan(fc, c.t, s), across, tb + pH + cH, true);
     }
     // więźba widoczna: elementy wzdłuż boków krokwi
     for (const sd of g.sides ?? []) beam('ceilingFrame', sMat, on(fc, faceToPlan(fc, sd.t, sd.s0), tb + pH / 2), on(fc, faceToPlan(fc, sd.t, sd.s1), tb + pH / 2), n, sW, pH);
@@ -193,12 +198,11 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
     const off = carrier ? tb + pH + cH / 2 : tb + pH / 2;
     beam('ceilingFrame', between ? sMat : carrier ? 'cdMain' : pMat, on(fc, p, off), on(fc, q, off), normalOf(fc), w, carrier ? cH : pH, 'a-', [cutDir(fc, lp.a, lp.a, lp.b, lp.cutA), cutDir(fc, lp.b, lp.a, lp.b, lp.cutB)]);
     if (carrier && grid.frame.hanger) {
-      const hh = Math.max(0.03, depth - tb - pH + 0.04);
       const ax = unit(sub(on(fc, q, 0), on(fc, p, 0)));
       const len = Math.hypot(lp.b.t - lp.a.t, lp.b.s - lp.a.s) || 1;
       for (const d of lp.fix) {
         const x = { u: p.u + ((q.u - p.u) * d) / len, v: p.v + ((q.v - p.v) * d) / len };
-        beam('ceilingFrame', 'hanger', on(fc, x, tb + pH), on(fc, x, tb + pH + hh), ax, ES_W, 0.004);
+        hanger(fc, x, ax, tb + pH + cH, true);
       }
     }
   }

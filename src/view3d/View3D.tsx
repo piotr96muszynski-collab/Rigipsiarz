@@ -13,7 +13,8 @@ import type { Project } from '../model/types';
 import { findCollisions } from '../geometry/contacts';
 import { EXIT_FULLSCREEN_ICON, FULLSCREEN_ICON } from '../ui/fullscreen';
 import type { FullscreenControl } from '../ui/PlanTab';
-import { buildModel3D, type BeamPart, type BoxPart, type FacePart, type Layer3D, type MatKey, type Model3D } from './model3d';
+import { hardwareShape, type HardwareKind } from './hardware3d';
+import { buildModel3D, type BeamPart, type BoxPart, type FacePart, type HardwarePart, type Layer3D, type MatKey, type Model3D } from './model3d';
 import { profileOutline, type ProfileSpec } from './profiles';
 
 const FRAME_COLORS: Record<string, number> = {
@@ -107,6 +108,23 @@ function profileGeometry(spec: ProfileSpec, A: number, B: number, detail: boolea
   return g;
 }
 
+/** Siatka jednego elementu osprzętu (wieszak, łącznik) w jego układzie lokalnym – wspólna dla wszystkich instancji */
+function hardwareGeometry(kind: HardwareKind, len: number, detail: boolean): THREE.BufferGeometry {
+  const shape = hardwareShape(kind, len, detail);
+  const list: THREE.BufferGeometry[] = [];
+  for (const b of shape.boxes) list.push(new THREE.BoxGeometry(...b.s).translate(...b.c).toNonIndexed());
+  for (const c of shape.cyls) {
+    const g = new THREE.CylinderGeometry(c.r, c.r, c.len, 8);
+    if (c.axis === 'x') g.rotateZ(Math.PI / 2);
+    else if (c.axis === 'z') g.rotateX(Math.PI / 2);
+    list.push(g.translate(...c.c).toNonIndexed());
+  }
+  const merged = mergeGeometries(list, false) ?? new THREE.BufferGeometry();
+  list.forEach((g) => g.dispose());
+  merged.deleteAttribute('uv');
+  return merged;
+}
+
 /** Graniastosłup z płaskiego wielokąta wypukłego wyciągniętego wzdłuż normalnej */
 function facePrism(part: FacePart): THREE.BufferGeometry {
   const dir = new THREE.Vector3(...part.normal).normalize();
@@ -170,13 +188,20 @@ function buildGroups(model: Model3D, quality: Quality3D): Map<Layer3D, THREE.Gro
   const edgesByLayer = new Map<Layer3D, THREE.BufferGeometry[]>();
   // profile tego samego przekroju – jedna siatka z instancjami (InstancedMesh)
   const profiles = new Map<string, { layer: Layer3D; mat: MatKey; spec: ProfileSpec; A: number; B: number; parts: (BoxPart | BeamPart)[] }>();
+  // osprzęt tego samego rodzaju i długości – też jedna siatka z instancjami
+  const hardware = new Map<string, HardwarePart[]>();
   const tmp = new THREE.Object3D();
   for (const part of model.parts) {
+    if (part.type === 'hw') {
+      const key = `${part.layer}|${part.mat}|${part.kind}|${part.len.toFixed(4)}`;
+      (hardware.get(key) ?? hardware.set(key, []).get(key)!).push(part);
+      continue;
+    }
     if ((part.type === 'box' || part.type === 'beam') && part.profile && !(part.type === 'beam' && part.cut)) {
       const spec = part.profile;
       const A = part.type === 'beam' ? part.h : spec.axis === 'up' ? part.s[0] : part.s[1];
       const B = part.type === 'beam' ? part.w : part.s[2];
-      const key = `${part.layer}|${part.mat}|${spec.axis}|${spec.web}|${spec.t}|${spec.lip}|${spec.webRibs.join(',')}|${spec.flangeRib}|${A.toFixed(4)}|${B.toFixed(4)}`;
+      const key = `${part.layer}|${part.mat}|${spec.axis}|${spec.web}|${spec.t}|${spec.lip}|${spec.webRibs.join(',')}|${spec.flangeRib}|${spec.hat ?? 0}|${A.toFixed(4)}|${B.toFixed(4)}`;
       const entry = profiles.get(key) ?? profiles.set(key, { layer: part.layer, mat: part.mat, spec, A, B, parts: [] }).get(key)!;
       entry.parts.push(part);
       continue;
@@ -305,6 +330,24 @@ function buildGroups(model: Model3D, quality: Quality3D): Map<Layer3D, THREE.Gro
       if (spec.axis === 'up') scale.set(1, part.s[1], 1);
       else scale.set(part.s[0], 1, 1);
       mesh.setMatrixAt(i, m.compose(pos, q, scale));
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.computeBoundingSphere();
+    mesh.castShadow = shadows;
+    mesh.receiveShadow = shadows;
+    groupOf(layer).add(mesh);
+  }
+  for (const list of hardware.values()) {
+    const { layer, mat, kind, len } = list[0];
+    const material = materialFor(mat, quality);
+    behindBoards(material);
+    const mesh = new THREE.InstancedMesh(hardwareGeometry(kind, len, detail), material, list.length);
+    list.forEach((part, i) => {
+      va.set(...part.x).normalize();
+      vu.set(...part.y);
+      vu.sub(vs.copy(va).multiplyScalar(vu.dot(va))).normalize();
+      vs.crossVectors(va, vu);
+      mesh.setMatrixAt(i, m.makeBasis(va, vu, vs).setPosition(part.o[0], part.o[1], part.o[2]));
     });
     mesh.instanceMatrix.needsUpdate = true;
     mesh.computeBoundingSphere();

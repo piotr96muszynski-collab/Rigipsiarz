@@ -21,6 +21,8 @@ export interface ProfileSpec {
   webRibs: number[];
   /** Przetłoczenie wzdłużne w połowie każdej półki */
   flangeRib: boolean;
+  /** Profil kapeluszowy (omega): szerokość każdej z dwóch półek przy podłożu, m; „środnik” to grzbiet, do którego mocuje się płyty */
+  hat?: number;
 }
 
 /** Grubość blachy w 3D: rzeczywiste 0,6 mm (CW/UW/CD/UD) i 2 mm (UA) */
@@ -56,6 +58,12 @@ export function profileFor(mat: string, axis: ProfileSpec['axis'], web: WebSide)
   }
 }
 
+/** Profil kapeluszowy 15 mm: grzbiet ok. 48 mm od strony płyt (`web`), dwie półki po 16 mm przy podłożu */
+export function hatProfile(axis: ProfileSpec['axis'], web: WebSide): ProfileSpec {
+  return { axis, web, t: STEEL_T, lip: 0, webRibs: [], flangeRib: false, hat: 0.016 };
+}
+
+type Shape = Pick<ProfileSpec, 'web' | 't' | 'lip' | 'webRibs' | 'flangeRib' | 'hat'>;
 type V = [number, number];
 
 /** Wstawia trapezowy rowek w odcinek prostej (punkt środka c, kierunek u, wnętrze profilu n) */
@@ -92,7 +100,7 @@ function offsetPolyline(line: V[], t: number): V[] {
 }
 
 /** Linia środkowa blachy profilu w układzie kanonicznym (środnik przy p = −w, półki wzdłuż p) */
-export function profileCenterline(spec: Pick<ProfileSpec, 'web' | 't' | 'lip' | 'webRibs' | 'flangeRib'>, A: number, B: number, detail = true): V[] {
+export function profileCenterline(spec: Shape, A: number, B: number, detail = true): V[] {
   const swap = spec.web === 'b-' || spec.web === 'b+';
   const W = swap ? B : A; // wysięg półek (od środnika do krawędzi)
   const D = swap ? A : B; // wysokość środnika
@@ -100,6 +108,19 @@ export function profileCenterline(spec: Pick<ProfileSpec, 'web' | 't' | 'lip' | 
   const h = t / 2;
   const w = W / 2;
   const d = D / 2;
+  if (spec.hat) {
+    // kapelusz: półka – ścianka – grzbiet – ścianka – półka; ścianki lekko rozchylone
+    const F = Math.min(spec.hat, D / 4);
+    const s = Math.min(0.002, F / 4);
+    return [
+      [w - h, -d],
+      [w - h, -d + F],
+      [-w + h, -d + F + s],
+      [-w + h, d - F - s],
+      [w - h, d - F],
+      [w - h, d],
+    ];
+  }
   const L = spec.lip > t ? Math.min(spec.lip, D / 2 - t) : 0;
   // rowki tylko, gdy profil jest dość duży (np. wąskie profile w małej skali zostają gładkie)
   const fits = (len: number, r: typeof WEB_RIB) => detail && len > r.outer * 3 && W > r.depth * 4 + t * 2;
@@ -127,7 +148,7 @@ export function profileCenterline(spec: Pick<ProfileSpec, 'web' | 't' | 'lip' | 
  * wyśrodkowany w prostokącie A × B. Zwraca jeden zamknięty wielokąt (bez powtórzonego pierwszego punktu).
  * detail = false – bez przetłoczeń (słabsze telefony, jakość niska).
  */
-export function profileOutline(spec: Pick<ProfileSpec, 'web' | 't' | 'lip' | 'webRibs' | 'flangeRib'>, A: number, B: number, detail = true): Point[] {
+export function profileOutline(spec: Shape, A: number, B: number, detail = true): Point[] {
   const swap = spec.web === 'b-' || spec.web === 'b+';
   const t = Math.min(spec.t, (swap ? B : A) / 3, (swap ? A : B) / 3);
   const pts = offsetPolyline(profileCenterline(spec, A, B, detail), t);

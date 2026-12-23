@@ -17,7 +17,8 @@ import { atticGrid } from '../calc/attic';
 import { atticPlacements } from '../calc/atticPlan';
 import { buildAtticRoof } from './atticRoof3d';
 import { layerBoards } from '../calc/ceilingLevels';
-import { profileFor, type ProfileSpec, type WebSide } from './profiles';
+import { hatProfile, profileFor, type ProfileSpec, type WebSide } from './profiles';
+import type { HardwareKind } from './hardware3d';
 import { rowSegments } from '../calc/boardLength';
 
 /** Warstwy, które można przełączać w widoku */
@@ -127,7 +128,34 @@ export interface BeamPart {
   cut?: [number, number];
 }
 
-export type Part3D = BoxPart | SlabPart | PanelPart | CylPart | FacePart | BeamPart;
+/**
+ * Osprzęt rusztu (wieszak, uchwyt, łącznik, kątownik) – kształt z `hardwareShape` w układzie lokalnym:
+ * początek `o` w środku otwartej strony profilu, `x` wzdłuż profilu, `y` od profilu do podłoża.
+ */
+export interface HardwarePart {
+  type: 'hw';
+  layer: Layer3D;
+  mat: 'hanger' | 'connector';
+  kind: HardwareKind;
+  o: [number, number, number];
+  /** Wektory jednostkowe osi lokalnych x i y (z = x × y) */
+  x: [number, number, number];
+  y: [number, number, number];
+  /** Odległość od profilu do podłoża (długość wieszaka), m; dla łączników 0 */
+  len: number;
+  owner: string;
+}
+
+export type Part3D = BoxPart | SlabPart | PanelPart | CylPart | FacePart | BeamPart | HardwarePart;
+
+type V3 = [number, number, number];
+
+/** Rodzaj wieszaka poddasza w 3D: uchwyt ES pod krokwią (także pod profilem nośnym rusztu krzyżowego) albo blacha przy boku krokwi */
+export const atticHangerKind = (product: string | undefined, carrier: boolean): HardwareKind => (carrier || product === 'WIESZAK_ES' ? 'es' : 'attic');
+
+export function hardwarePart(layer: Layer3D, mat: HardwarePart['mat'], kind: HardwareKind, o: V3, x: V3, y: V3, len: number, owner: string): HardwarePart {
+  return { type: 'hw', layer, mat, kind, o, x, y, len: Math.round(Math.max(0, len) * 10000) / 10000, owner };
+}
 
 export interface Model3D {
   parts: Part3D[];
@@ -205,9 +233,6 @@ const TRACK_H = 0.04; // wysokość ścianki UW widoczna w 3D
 const CD_H = 0.027;
 const CD_W = 0.06;
 const UD_W = 0.028;
-// uchwyt ES w 3D: szerokość blachy na murze i wysokość ramion, m
-const ES_W = 0.07;
-const ES_H = 0.03;
 /** Talerzyk KT 3G 120 PP: średnica 120 mm */
 export const DISC_R = 0.06;
 const DISC_T = 0.006;
@@ -315,6 +340,11 @@ function buildWall(
           // CD w przedściance: środnik od strony płyt; CW/UA: środnik w poprzek ściany
           const web: WebSide = isCD ? (n < 0 || (n === 0 && !boardsOnSide0) ? 'b-' : 'b+') : 'a-';
           if (v1 - v0 > 0.005) box('wallFrame', mat, u - STUD_W / 2, u + STUD_W / 2, v0, v1, n, thick * 0.96, profileFor(mat, 'up', web));
+          if (mat !== 'ua') continue;
+          // kątowniki UA: słupek przykręcony do posadzki i stropu (tam, gdzie dochodzi do końca ściany)
+          const at = (y: number): [number, number, number] => [ax + ux * u + nx * n, y, az + uz * u + nz * n];
+          if (y0 < 0.01) parts.push(hardwarePart('wallFrame', 'connector', 'uaAngle', at(0.001), [ux, 0, uz], [0, 1, 0], 0, w.id));
+          if (y1 > H - 0.01) parts.push(hardwarePart('wallFrame', 'connector', 'uaAngle', at(H - 0.001), [ux, 0, uz], [0, -1, 0], 0, w.id));
         }
     }
     // --- UW: strop, posadzka (przerwana w drzwiach), nadproża i podokienniki ---
@@ -466,11 +496,9 @@ function buildExistingWall(
       // uchwyt ES: blacha na murze (tu wiercimy pod kołek) i dwa ramiona przykręcone do półek CD
       for (const q of lay.brackets?.points ?? []) {
         const u = at(q.x);
-        box('wallFrame', 'hanger', u - ES_W / 2, u + ES_W / 2, q.y - ES_H / 2, q.y + ES_H / 2, face + l.side * 0.001, 0.002);
-        for (const sgn of [-1, 1]) {
-          const x = u + sgn * (CD_W / 2 + 0.001);
-          box('wallFrame', 'hanger', x - 0.001, x + 0.001, q.y - ES_H / 2, q.y + ES_H / 2, face + (l.side * depth) / 2, depth);
-        }
+        // jeden element: początek na krawędzi CD od strony muru, oś y do muru
+        const e = face + l.side * (depth - CD_H);
+        parts.push(hardwarePart('wallFrame', 'hanger', 'es', [ax + ux * u + nx * e, q.y, az + uz * u + nz * e], [0, 1, 0], [-nx * l.side, 0, -nz * l.side], depth - CD_H, w.id));
         // kołek w murze
         parts.push({
           type: 'cyl',
@@ -491,11 +519,13 @@ function buildExistingWall(
       const hatH = HAT_MM / 1000;
       const n = face + l.side * (hatH / 2);
       const at = (x: number) => Math.min(Math.min(l1, L) - HAT_W / 2, Math.max(Math.max(l0, 0) + HAT_W / 2, x));
+      // grzbiet kapelusza od strony płyt, półki na murze
+      const hatWeb: WebSide = l.side > 0 ? 'b+' : 'b-';
       for (const st of lay.studs)
-        for (const [y0, y1] of st.segments) if (y1 - y0 > 0.005) box('wallFrame', 'cdMain', at(st.x) - HAT_W / 2, at(st.x) + HAT_W / 2, y0, y1, n, hatH);
+        for (const [y0, y1] of st.segments) if (y1 - y0 > 0.005) box('wallFrame', 'cdMain', at(st.x) - HAT_W / 2, at(st.x) + HAT_W / 2, y0, y1, n, hatH, hatProfile('up', hatWeb));
       for (const t of lay.tracks) {
         const y0 = t.kind === 'header' ? t.y : t.y - HAT_W;
-        box('wallFrame', 'cdMain', t.x0, t.x1, y0, y0 + HAT_W, n, hatH);
+        box('wallFrame', 'cdMain', t.x0, t.x1, y0, y0 + HAT_W, n, hatH, hatProfile('along', hatWeb));
       }
       for (const q of lay.brackets?.points ?? []) {
         const u = Math.min(Math.min(l1, L) - 0.01, Math.max(Math.max(l0, 0) + 0.01, q.x));
@@ -588,9 +618,14 @@ function buildCeiling(c: Ceiling, parts: Part3D[]) {
       rotY: axis === 'x' ? 0 : -Math.PI / 2,
       owner: c.id,
       // CD: środnik od spodu (do niego mocujemy płyty), półki do góry
-      ...(mat === 'hanger' || mat === 'connector' ? {} : { profile: profileFor(mat, 'along', 'a-') }),
+      profile: profileFor(mat, 'along', 'a-'),
     });
   };
+  /** Osprzęt na profilu biegnącym wzdłuż `axis`: `along` – miejsce na osi profilu, `at` – położenie linii, cm; `dir` – zwrot osi x */
+  const fitting = (mat: HardwarePart['mat'], kind: HardwareKind, axis: 'x' | 'y', at: number, along: number, y: number, len = 0, dir: 1 | -1 = 1) =>
+    parts.push(hardwarePart('ceilingFrame', mat, kind, axis === 'x' ? [along / 100, y, at / 100] : [at / 100, y, along / 100], axis === 'x' ? [dir, 0, 0] : [0, 0, dir], [0, 1, 0], len, c.id));
+  // wieszak wg systemu: noniuszowy, uchwyt bezpośredni ES / elastyczny, wieszak do poddaszy, zawiesie z kątownika (MF)
+  const hangerKind: HardwareKind = sys.profiles ? 'angle' : sys.kind !== 'direct' ? 'nonius' : sys.hangerType === 'attic' ? 'attic' : 'es';
 
   // profile kapeluszowe wprost na stropie: profil 15 mm nad płytą, dyble przez obie półki na przemian, bez UD
   if (isHatCeiling(sys)) {
@@ -607,6 +642,8 @@ function buildCeiling(c: Ceiling, parts: Part3D[]) {
           s: [Math.max(0.001, (s1 - s0) / 100), hatH, HAT_W],
           rotY: g.axis === 'x' ? 0 : -Math.PI / 2,
           owner: c.id,
+          // grzbiet od spodu (do niego mocujemy płyty), półki przy stropie
+          profile: hatProfile('along', 'a-'),
         });
         for (const q of hatFixPositions(s0 / 100, s1 / 100, sys.hangerSpacing / 100)) {
           const across = a + q.side * HAT_FLANGE;
@@ -628,32 +665,28 @@ function buildCeiling(c: Ceiling, parts: Part3D[]) {
     for (const [s0, s1] of g.segments) {
       lineBox(g.axis, g.at, s0, s1, y0, mat);
       // łącznik wzdłużny CD: tuleja 10 cm na styku profili (co 4 m, jak na rysunku)
-      if (onCD(g)) for (const sp of splicePositions(s0, s1)) lineBox(g.axis, g.at, sp - 5, sp + 5, y0 - 0.001, 'connector', CD_W + 0.004, CD_H + 0.002);
+      if (onCD(g)) for (const sp of splicePositions(s0, s1)) fitting('connector', 'splice', g.axis, g.at, sp, y0 + CD_H);
       if (!isMain || !hung) continue;
       // wieszaki na profilach nośnych – te same miejsca co na rysunku (tu wiercimy w stropie)
       const top = y0 + CD_H;
       // wieszak sięga stropu (tam kotwa); uchwyt bezpośredni min. 1 cm, żeby był widoczny
       const rod = Math.max(sys.kind === 'direct' ? 0.01 : 0.03, gap);
-      for (const along of hangerPositions(s0, s1, sys.hangerSpacing)) lineBox(g.axis, g.at, along - 0.4, along + 0.4, top, 'hanger', 0.008, rod);
+      for (const along of hangerPositions(s0, s1, sys.hangerSpacing)) fitting('hanger', hangerKind, g.axis, g.at, along, top, rod);
     }
   }
 
   // łączniki na skrzyżowaniach nośnych i montażowych (krzyżowe, jednopoziomowe, UA–CD)
   const mainAxis = grid.find((g) => g.level === 'main')?.axis ?? 'x';
-  const secAxis: 'x' | 'y' = mainAxis === 'x' ? 'y' : 'x';
   for (const q of ceilingCrossings(c, sys, grid)) {
     const along = mainAxis === 'x' ? q.x : q.y;
     const at = mainAxis === 'x' ? q.y : q.x;
     if (twoLevel) {
-      // łącznik krzyżowy: strzemię nad nośnym, ramiona po bokach do montażowego
-      const yTop = yFrame + 2 * CD_H;
-      lineBox(mainAxis, at, along - 1.5, along + 1.5, yTop, 'connector', CD_W + 0.006, 0.002);
-      for (const sgn of [-1, 1]) lineBox(mainAxis, at + sgn * (CD_W * 50 + 0.2), along - 1.5, along + 1.5, yFrame, 'connector', 0.002, 2 * CD_H);
+      // łącznik krzyżowy: strzemię na nośnym, zaczepy w rantach montażowego
+      fitting('connector', 'cross', mainAxis, at, along, yFrame + 2 * CD_H);
     } else {
-      // jednopoziomowy / UA–CD: dwa łączniki po obu stronach nośnego, na montażowym
-      const across = mainAxis === 'x' ? q.y : q.x;
-      const atSec = mainAxis === 'x' ? q.x : q.y;
-      for (const sgn of [-1, 1]) lineBox(secAxis, atSec, across + sgn * 4.5 - 1.5, across + sgn * 4.5 + 1.5, yFrame + CD_H, 'connector', CD_W + 0.006, 0.002);
+      // jednopoziomowy / UA–CD: dwie części po obu stronach nośnego, każda na końcu profilu montażowego
+      // oś z elementu = x × y; dla osi x daje +z planu, dla osi y – −x planu, w obu przypadkach po jednej części na stronę
+      for (const dir of [1, -1] as const) fitting('connector', 'level', mainAxis, at, along, yFrame + CD_H, 0, dir);
     }
   }
 
@@ -733,6 +766,30 @@ export function buildAttic(a: Attic, parts: Part3D[], origin: Point = { x: 0, y:
     parts.push({ type: 'box', layer, mat, c: [x, y, z], s, rotY: 0, rotX: f.rotX, owner: a.id });
   };
 
+  /**
+   * Wieszak na profilu: `axis` – kierunek profilu ('x' wzdłuż kalenicy, 'slope' wzdłuż krokwi), `x` – środek krokwi,
+   * `top` – otwarta strona profilu od lica płyt. Uchwyt ES pod krokwią, pozostałe – blacha przy boku krokwi (4 cm zakładu).
+   */
+  const hanger = (f: ReturnType<typeof frame>, axis: 'x' | 'slope', x: number, k: number, top: number) => {
+    const kind = atticHangerKind(grid.frame.hanger, axis === 'slope');
+    const [y, z] = f.at(k, top);
+    const [y1, z1] = f.at(k, top + 1);
+    const [ys, zs] = f.at(k + 1, top);
+    const gapTo = Math.max(0.004, depth - top);
+    parts.push(
+      hardwarePart(
+        'ceilingFrame',
+        'hanger',
+        kind,
+        [kind === 'es' ? x : x + rw / 2 + 0.001, y, z],
+        axis === 'x' ? [1, 0, 0] : [0, ys - y, zs - z],
+        [0, y1 - y, z1 - z],
+        kind === 'es' ? gapTo : gapTo + 0.04,
+        a.id,
+      ),
+    );
+  };
+
   // ruszt: CD 60, profil kapeluszowy, C RIGISTIL albo łata – wysokość z katalogu, szerokość wg produktu
   const fr = grid.frame;
   const between = fr.mount === 'between';
@@ -744,7 +801,7 @@ export function buildAttic(a: Attic, parts: Part3D[], origin: Point = { x: 0, y:
   const pMat: MatKey = timber ? 'timber' : carrier ? 'cdSec' : 'cdMain';
   const cH = (carrier?.mm ?? 0) / 1000;
   const cW = carrier?.product === 'MFCP44' ? 0.03 : CD_W;
-  const cdShape = !timber && grid.profile !== 'KAPELUSZ' ? { profile: profileFor(pMat, 'along', 'a-') } : {};
+  const cdShape = timber ? {} : { profile: grid.profile === 'KAPELUSZ' ? hatProfile('along', 'a-') : profileFor(pMat, 'along', 'a-') };
   // więźba widoczna: płyty i ruszt osobno w każdym polu między krokwiami
   const spans = between ? grid.bays.map((bay) => ({ x: (bay.u + bay.w / 2) / 100, w: bay.w / 100 })) : [{ x: L / 2, w: L }];
 
@@ -775,20 +832,13 @@ export function buildAttic(a: Attic, parts: Part3D[], origin: Point = { x: 0, y:
       for (const sp of segs)
         parts.push({ type: 'box', layer: 'ceilingFrame', mat: pMat, c: [sp.x, y, z], s: [sp.w, pH, pW], rotY: 0, rotX: f.rotX, owner: a.id, ...cdShape });
       // wieszak przy boku krokwi: od profilu do krokwi
-      if (fr.hanger && !carrier) {
-        const hh = Math.max(0.03, depth - tb + 0.04);
-        for (const u of g.hangerU) tilted('ceilingFrame', 'hanger', f, u / 100 + rw / 2 + 0.002, k, tb + hh / 2, [0.004, hh, ES_W]);
-      }
+      if (fr.hanger && !carrier) for (const u of g.hangerU) hanger(f, 'x', u / 100, k, tb + pH);
     }
     if (carrier) {
       // profile nośne pod każdą krokwią, nad profilami pod płyty; wieszaki na nośnych przy boku krokwi
-      const hh = Math.max(0.03, depth - tb - pH + 0.04);
       for (const u of g.hangerU) {
         tilted('ceilingFrame', 'cdMain', f, u / 100, f.run / 2, tb + pH + cH / 2, [cW, cH, f.run]);
-        for (const s of g.fixS) {
-          const k = (f.flipped ? g.surface.run - s : s) / 100;
-          tilted('ceilingFrame', 'hanger', f, u / 100 + rw / 2 + 0.002, k, tb + pH + hh / 2, [0.004, hh, ES_W]);
-        }
+        for (const s of g.fixS) hanger(f, 'slope', u / 100, (f.flipped ? g.surface.run - s : s) / 100, tb + pH + cH);
       }
     }
     if (between) {
@@ -866,15 +916,15 @@ export function buildAttic(a: Attic, parts: Part3D[], origin: Point = { x: 0, y:
     const pH = lay.sys.frame === 'hat-lining' ? 0.015 : 0.027;
     const lt = lay.layers.map((l) => boardById(l.boardId).thickness / 1000);
     // ściana: początek układu, obrót, kierunek normalnej do wnętrza; ściany szczytowe po obu końcach
-    const walls: { o: [number, number, number]; rotY: number; inward: 1 | -1; stud: (x: number, len: number, off: number) => [number, number, number]; along: 'x' | 'z' }[] =
+    const walls: { o: [number, number, number]; rotY: number; inward: 1 | -1; web: WebSide; stud: (x: number, len: number, off: number) => [number, number, number]; along: 'x' | 'z' }[] =
       lay.face.id === 'gable'
         ? [
-            { o: [0, 0, z0], rotY: -Math.PI / 2, inward: -1, stud: (x, len, off) => [off, len / 2, z0 + x], along: 'z' },
-            { o: [L, 0, z0], rotY: -Math.PI / 2, inward: 1, stud: (x, len, off) => [L - off, len / 2, z0 + x], along: 'z' },
+            { o: [0, 0, z0], rotY: -Math.PI / 2, inward: -1, web: 'a+', stud: (x, len, off) => [off, len / 2, z0 + x], along: 'z' },
+            { o: [L, 0, z0], rotY: -Math.PI / 2, inward: 1, web: 'a-', stud: (x, len, off) => [L - off, len / 2, z0 + x], along: 'z' },
           ]
         : lay.face.id === 'knee-left'
-          ? [{ o: [0, 0, z0], rotY: 0, inward: 1, stud: (x, len, off) => [x, len / 2, z0 + off], along: 'x' }]
-          : [{ o: [0, 0, z0 + W], rotY: 0, inward: -1, stud: (x, len, off) => [x, len / 2, z0 + W - off], along: 'x' }];
+          ? [{ o: [0, 0, z0], rotY: 0, inward: 1, web: 'b+', stud: (x, len, off) => [x, len / 2, z0 + off], along: 'x' }]
+          : [{ o: [0, 0, z0 + W], rotY: 0, inward: -1, web: 'b-', stud: (x, len, off) => [x, len / 2, z0 + W - off], along: 'x' }];
     for (const wl of walls) {
       for (const l of lay.layers) {
         const t = lt[l.layer];
@@ -903,6 +953,8 @@ export function buildAttic(a: Attic, parts: Part3D[], origin: Point = { x: 0, y:
           s: wl.along === 'x' ? [CD_W, len, pH] : [pH, len, CD_W],
           rotY: 0,
           owner: a.id,
+          // środnik CD (grzbiet kapelusza) od strony płyt, czyli ku wnętrzu poddasza
+          profile: (lay.sys.frame === 'hat-lining' ? hatProfile : (ax: 'up', web: WebSide) => profileFor('cdMain', ax, web)!)('up', wl.web),
         });
       }
     }
@@ -918,6 +970,16 @@ export function buildAttic(a: Attic, parts: Part3D[], origin: Point = { x: 0, y:
       }
       b.origin[0] += origin.x / 100;
       b.origin[2] += origin.y / 100;
+      continue;
+    }
+    if (b.type === 'hw') {
+      if (a.planRot === 90) {
+        b.o = [W - b.o[2], b.o[1], b.o[0]];
+        b.x = [-b.x[2], b.x[1], b.x[0]];
+        b.y = [-b.y[2], b.y[1], b.y[0]];
+      }
+      b.o[0] += origin.x / 100;
+      b.o[2] += origin.y / 100;
       continue;
     }
     if (b.type !== 'box') continue;
@@ -976,6 +1038,7 @@ export function buildModel3D(p: Project, _calc?: ProjectCalc): Model3D {
       const sn = Math.sin(pt.rotY);
       for (const q of pt.loops[0] ?? []) grow(pt.origin[0] + q.x * c, q.y, pt.origin[2] - q.x * sn);
     } else if (pt.type === 'face') for (const q of pt.pts) grow(q[0], q[1], q[2]);
+    else if (pt.type === 'hw') grow(pt.o[0], pt.o[1], pt.o[2]);
     else if (pt.type === 'beam') for (const q of [pt.a, pt.b]) grow(q[0], q[1], q[2]);
     else for (const q of pt.points) grow(q.x, pt.y + pt.thickness, q.y);
   }
