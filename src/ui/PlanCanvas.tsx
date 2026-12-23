@@ -2,7 +2,7 @@ import { atticPlacements, atticPlanLines } from '../calc/atticPlan';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { bbox, dist, existingRooms, isNewWall, masonryEndExtension, masonrySide, nodeMap, pointInPolygon, sameOutline, wallEnds } from '../geometry/geometry';
 import { boardById } from '../catalog/rigips';
-import { findRoomAt } from '../geometry/rooms';
+import { findRoomAt, rectRoomsClear } from '../geometry/rooms';
 import { createAttic, createCeiling, createOpening } from '../model/factory';
 import { addWalls, clipToMasonry, hitWall, mergeNodeIfOverlaps, offsetAlongWall, removeOverlaps, type SnapResult } from '../model/ops';
 import { buildContacts, findOverlaps, uncoveredParts, wallOutline } from '../geometry/contacts';
@@ -271,6 +271,9 @@ export function PlanCanvas(props: Props) {
   const toScreen = (p: Point): Point => ({ x: (p.x - view.ox) * view.z, y: (p.y - view.oy) * view.z });
 
   /** Opisy długości ścian w pikselach ekranu (te same pozycje służą do rysowania i do trafiania palcem) */
+  // wymiar w świetle pokoi (od lica do lica) – plan opisuje ściany po osi, a budowlaniec mierzy od ściany do ściany
+  const clearRooms = useMemo(() => rectRoomsClear(project, wallThickness), [project]);
+
   const dimLabels = (): DimLabel[] => {
     const out: DimLabel[] = [];
     for (const w of project.walls) {
@@ -1151,6 +1154,20 @@ export function PlanCanvas(props: Props) {
             return (
               <text key={c.id} x={center.x} y={center.y} className="ceiling-label">
                 Sufit {(area / 10000).toFixed(2).replace('.', ',')} m²
+              </text>
+            );
+          })}
+          {clearRooms.map((r, i) => {
+            const c = toScreen(r.center);
+            // pod napisem sufitu, gdy sufit ma ten sam środek
+            const underCeiling = project.ceilings.some((cl) => {
+              const b = bbox(cl.points);
+              return Math.abs((b.minX + b.maxX) / 2 - r.center.x) < 20 && Math.abs((b.minY + b.maxY) / 2 - r.center.y) < 20;
+            });
+            const y = c.y + (underCeiling ? 18 : 0);
+            return (
+              <text key={`clear-${i}`} x={c.x} y={y} className="clear-label">
+                {`${Math.round(r.w)} × ${Math.round(r.h)} cm w świetle`}
               </text>
             );
           })}

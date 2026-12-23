@@ -1557,6 +1557,12 @@ svg.plan.tool-window {
   fill: var(--accent);
   font-size: 13px;
 }
+/* wymiar pokoju od lica do lica – ten, który mierzy się taśmą */
+.plan .labels .clear-label {
+  fill: var(--muted);
+  font-size: 13px;
+  font-weight: 600;
+}
 .plan .labels .dim-bubble {
   fill: var(--text);
 }
