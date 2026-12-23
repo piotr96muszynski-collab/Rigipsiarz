@@ -23,7 +23,7 @@ const SIDE_OPTIONS: PickOption<RoofWindow['side']>[] = [
 ];
 
 /** Okna dachowe w formularzu poddasza: rozmiar z oznaczeń VELUX / FAKRO albo własny, położenie na skosie */
-export function AtticWindowsField({ attic, grid, edit }: { attic: Attic; grid: AtticGrid; edit: (fn: (a: Attic) => void) => void }) {
+export function AtticWindowsField({ attic, grid, edit, title = true }: { attic: Attic; grid: AtticGrid; edit: (fn: (a: Attic) => void) => void; title?: boolean }) {
   const [openId, setOpenId] = useState<string>();
   const list = attic.windows ?? [];
   const geom = atticWindowGeometry(attic, grid).list;
@@ -41,7 +41,7 @@ export function AtticWindowsField({ attic, grid, edit }: { attic: Attic; grid: A
 
   return (
     <section className="openings attic-windows">
-      <h4 className="attic-sub">Okna dachowe</h4>
+      {title && <h4 className="attic-sub">Okna dachowe</h4>}
       {list.map((w, i) => {
         const name = windowLabel(w, i);
         const g = geom.find((x) => x.w.id === w.id);

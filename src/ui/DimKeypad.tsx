@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { connectLaser } from '../device/laser';
 import { useBack } from './back';
@@ -20,6 +20,8 @@ interface Props {
   /** etykieta następnego pola wymiaru w tej samej grupie (przycisk „Dalej”) */
   nextLabel?: string;
   onNext?: () => void;
+  /** rysunek nad wartością (co to za wymiar) */
+  picture?: ReactNode;
 }
 
 const UNITS: DimUnit[] = ['m', 'cm', 'mm'];
@@ -31,7 +33,7 @@ const KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9', ',', '0', 'back'];
  * Duża klawiatura wymiaru na telefonie (arkusz od dołu): wartość jak na miarce, jednostka do wyboru,
  * pomiar z dalmierza Bluetooth lub dalmierza-klawiatury trafia prosto tutaj.
  */
-export function DimKeypad({ label, value, unit, min, max, onCommit, onClose, nextLabel, onNext }: Props) {
+export function DimKeypad({ label, value, unit, min, max, onCommit, onClose, nextLabel, onNext, picture }: Props) {
   const [text, setText] = useState(() => formatDim(value, unit));
   // fresh = na ekranie stara wartość; pierwsza cyfra ją zastępuje
   const [fresh, setFresh] = useState(true);
@@ -157,6 +159,7 @@ export function DimKeypad({ label, value, unit, min, max, onCommit, onClose, nex
             </svg>
           </button>
         </div>
+        {picture && <div className="dimkp-pic">{picture}</div>}
 
         <div key={shake} className={`dimkp-tape ${shake ? 'shake' : ''} ${note?.error ? 'invalid' : ''}`}>
           <output className={`dimkp-value ${fresh ? 'fresh' : ''}`} aria-live="polite" aria-label={`${label}: ${text || 'puste'} ${shownUnit}`}>

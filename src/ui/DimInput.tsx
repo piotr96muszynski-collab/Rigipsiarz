@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { DimKeypad } from './DimKeypad';
 import './dimKeypad.css';
 import { type DimUnit, formatDim, guessUnit, parseDim } from './dimParse';
@@ -14,6 +14,8 @@ interface Props {
   max?: number;
   unit?: 'cm' | 'm';
   hint?: string;
+  /** Mały rysunek nad dużą klawiaturą (np. przekrój z podświetlonym wymiarem), żeby było widać, co się wpisuje */
+  picture?: ReactNode;
 }
 
 // ---------- telefon czy komputer ----------
@@ -59,7 +61,7 @@ function nextSlot(from: Slot): Slot | undefined {
  * Gdy pole (albo jego klawiatura) jest aktywne, trafia do niego pomiar z dalmierza Bluetooth (measure.ts)
  * albo wynik „wpisany” przez dalmierz udający klawiaturę (keyboardMeter.ts).
  */
-export function DimInput({ label, value, onChange, min = 1, max = 100000, unit = 'cm', hint }: Props) {
+export function DimInput({ label, value, onChange, min = 1, max = 100000, unit = 'cm', hint, picture }: Props) {
   const id = useId();
   const touch = useTouchKeypad();
   const show = (cm: number) => formatDim(cm, unit);
@@ -161,6 +163,7 @@ export function DimInput({ label, value, onChange, min = 1, max = 100000, unit =
         {open && (
           <DimKeypad
             label={label}
+            picture={picture}
             value={value}
             unit={unit}
             min={min}

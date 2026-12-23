@@ -46,6 +46,8 @@ interface Props {
   onChange: (id: string) => void;
   /** Tytuł arkusza wyboru */
   label?: string;
+  /** Własny napis na przycisku zamiast nazwy wybranego systemu (np. „Wszystkie systemy i dobór”) */
+  buttonLabel?: ReactNode;
 }
 
 /** Wiersz listy systemów */
@@ -364,6 +366,7 @@ function SystemButton({
   value,
   onChange,
   wizard,
+  buttonLabel,
 }: Props & { label: string; rows: Row[]; wizard: (close: () => void) => ReactNode }) {
   const [open, setOpen] = useState(false);
   const btn = useRef<HTMLButtonElement>(null);
@@ -374,8 +377,8 @@ function SystemButton({
   };
   return (
     <>
-      <button ref={btn} id={id} type="button" className="picker-btn" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
-        <span className="picker-value">{current?.short ?? current?.name ?? 'Wybierz…'}</span>
+      <button ref={btn} id={id} type="button" className={buttonLabel ? 'picker-btn custom' : 'picker-btn'} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+        {buttonLabel ?? <span className="picker-value">{current?.short ?? current?.name ?? 'Wybierz…'}</span>}
         <svg viewBox="0 0 24 24" aria-hidden>
           <path d="M7 10l5 5 5-5" />
         </svg>
@@ -532,10 +535,11 @@ function wallRows(systems: WallSystem[]): Row[] {
 }
 
 /** Wybór systemu ściany: dobór po wymaganiach albo lista (podstawowe / pozostałe, wyszukiwarka) */
-export function WallSystemSelect({ id, value, onChange, label = 'System ściany', heightCm, onPick }: WallSelectProps) {
+export function WallSystemSelect({ id, value, onChange, label = 'System ściany', heightCm, onPick, buttonLabel }: WallSelectProps) {
   const rows = wallRows(allWallSystems());
   return (
     <SystemButton
+      buttonLabel={buttonLabel}
       id={id}
       label={label}
       rows={rows}
@@ -561,10 +565,11 @@ export function WallSystemSelect({ id, value, onChange, label = 'System ściany'
  * Systemy okładzin istniejących ścian: jednostronne systemy mocowane do muru z katalogu
  * (klej, CD na ES, ATLAS M-System 3G, systemy własne).
  */
-export function LiningSystemSelect({ id, value, onChange, label = 'System okładziny', heightCm, onPick }: WallSelectProps) {
+export function LiningSystemSelect({ id, value, onChange, label = 'System okładziny', heightCm, onPick, buttonLabel }: WallSelectProps) {
   const rows = wallRows(allWallSystems().filter(isLiningSystem));
   return (
     <SystemButton
+      buttonLabel={buttonLabel}
       id={id}
       label={label}
       rows={rows}
@@ -649,7 +654,7 @@ function CeilingWizard({ value, spanCm, rows, onPick }: { value: string; spanCm?
   );
 }
 
-export function CeilingSystemSelect({ id, value, onChange, label = 'System sufitu', spanCm, onPick }: CeilingSelectProps) {
+export function CeilingSystemSelect({ id, value, onChange, label = 'System sufitu', spanCm, onPick, buttonLabel }: CeilingSelectProps) {
   // ruszty tylko do poddaszy (łaty, profile kapeluszowe…) wybiera się w formularzu poddasza
   const all = allCeilingSystems().filter((s) => !s.atticFrame);
   const kinds = Object.keys(CEILING_KIND_LABEL) as CeilingKind[];
@@ -659,6 +664,7 @@ export function CeilingSystemSelect({ id, value, onChange, label = 'System sufit
   ];
   return (
     <SystemButton
+      buttonLabel={buttonLabel}
       id={id}
       label={label}
       rows={rows}

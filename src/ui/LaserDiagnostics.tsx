@@ -5,6 +5,8 @@ import { connectLaser, disconnectLaser, laser, type LogEntry, send } from '../de
 import { getBluetooth } from '../device/webBluetooth';
 import { DimInput } from './DimInput';
 import { fmtMeters, useLaser, useLaserLog } from './useLaser';
+import { Icon } from './Icon';
+import './laser.css';
 
 const time = (t: number) => new Date(t).toLocaleTimeString('pl-PL', { hour12: false }) + '.' + String(t % 1000).padStart(3, '0');
 
@@ -30,7 +32,18 @@ function entryText(e: LogEntry) {
   return `${time(e.at)} ${dir} ${e.char ? e.char + ' ' : ''}${e.bytes ? toHex(e.bytes) : (e.text ?? '')}`;
 }
 
-/** Ekran do sprawdzenia protokołu na konkretnym egzemplarzu dalmierza */
+const TITLE: Record<string, string> = {
+  unsupported: 'Ta przeglądarka nie połączy się z dalmierzem',
+  idle: 'Dalmierz niepołączony',
+  connecting: 'Łączenie…',
+  reconnecting: 'Ponowne łączenie…',
+  connected: 'Połączono',
+};
+
+/**
+ * Ekran dalmierza: połączenie, próbny pomiar i – schowane niżej – narzędzia do sprawdzenia protokołu
+ * na konkretnym egzemplarzu (dziennik ramek, własne bajty, dodatkowe usługi BLE).
+ */
 export function LaserDiagnostics({ onClose }: { onClose: () => void }) {
   const s = useLaser();
   const log = useLaserLog();
@@ -41,6 +54,8 @@ export function LaserDiagnostics({ onClose }: { onClose: () => void }) {
   const [copied, setCopied] = useState(false);
   const supported = !!getBluetooth();
   const connected = s.status === 'connected';
+  const busy = s.status === 'connecting' || s.status === 'reconnecting';
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
   const bytes = fromHex(hex);
   const extraServices = extra
     .split(/[\s,]+/)
@@ -59,126 +74,152 @@ export function LaserDiagnostics({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="project diag">
-      <header className="topbar">
-        <button className="icon-btn" onClick={onClose} aria-label="Wróć">
-          <svg viewBox="0 0 24 24" aria-hidden>
-            <path d="M15 5l-7 7 7 7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
+    <div className="nc lz">
+      <header className="nc-top">
+        <button type="button" className="icon-btn" onClick={onClose} aria-label="Wstecz">
+          <Icon name="back" size={26} width={2.4} />
         </button>
-        <h1 className="diag-title">Dalmierz – diagnostyka</h1>
+        <h1>Dalmierz</h1>
       </header>
 
-      <section className="card">
-        <p className="small">
-          Ten ekran pokazuje surowe dane z dalmierza Bluetooth: Bosch (PLR 30 C / 40 C / 50 C, GLM 50 C) albo Leica DISTO (D1, D110,
-          D2, X3, X4, D510, D810 i inne z Bluetooth Smart). Tu sprawdzisz, czy Twój egzemplarz odpowiada tak, jak zakłada aplikacja.
-          Obsługa Leica jest zbudowana z publicznego opisu protokołu i nie była jeszcze sprawdzona na prawdziwym dalmierzu – dziennik
-          z pierwszego pomiaru bardzo pomoże.
-        </p>
+      <main className="nc-main">
+        <section className={`lz-status ${s.status}`} role="status">
+          <span className="lz-ico" aria-hidden>
+            <Icon name="laser" size={30} width={2.2} />
+          </span>
+          <span className="lz-state">
+            <strong>{TITLE[s.status]}</strong>
+            {connected && <small>{s.deviceName ?? 'dalmierz bez nazwy'}{s.diagnostic ? ' · tryb diagnostyczny' : ''}</small>}
+            {s.status === 'idle' && !s.error && <small>Wymiary możesz też wpisywać ręcznie</small>}
+          </span>
+        </section>
+        {s.error && <p className="lz-error">{s.error}</p>}
+
         {!supported && (
-          <p className="error small">
-            Ta przeglądarka nie obsługuje Web Bluetooth. Użyj Chrome na Androidzie (lub Chrome/Edge na komputerze), otwierając aplikację przez HTTPS.
+          <p className="lz-text">
+            {ios
+              ? 'Na iPhonie i iPadzie przeglądarki nie łączą się z urządzeniami Bluetooth. Wpisuj wymiary ręcznie albo użyj dalmierza w trybie klawiatury (opis niżej).'
+              : 'Dalmierz łączy się w Chrome na Androidzie oraz w Chrome lub Edge na komputerze. Otwórz w nich aplikację.'}
           </p>
         )}
-        <ol className="small diag-steps">
-          <li>Włącz dalmierz i Bluetooth na nim (przycisk z ikoną BT, na ekranie pojawi się symbol).</li>
-          <li>
-            Zamknij aplikację producenta (Bosch MeasureOn, Leica DISTO Plan), jeśli jest otwarta – dalmierz łączy się tylko z jednym
-            telefonem naraz.
-          </li>
-          <li>Naciśnij „Połącz” i wybierz dalmierz z listy.</li>
-          <li>Dotknij pola testowego poniżej i wykonaj pomiar przyciskiem na dalmierzu.</li>
-          <li>Jeśli wartość się nie wpisała, naciśnij „Kopiuj dziennik” i wklej go w rozmowie.</li>
-        </ol>
-        <div className="diag-status">
-          Stan: <strong>{s.status === 'connected' ? `połączono – ${s.deviceName ?? 'bez nazwy'}` : s.status}</strong>
-          {s.diagnostic && connected && ' (tryb diagnostyczny)'}
-        </div>
-        {s.error && <p className="error small">{s.error}</p>}
-        <div className="laser-actions">
-          <button className="btn primary" disabled={!supported || s.status === 'connecting'} onClick={() => connectLaser({ extraServices })}>
-            Połącz (Bosch, Leica)
-          </button>
-          <button className="btn" disabled={!supported || s.status === 'connecting'} onClick={() => connectLaser({ diagnostic: true, extraServices })}>
-            Połącz – wszystkie urządzenia
-          </button>
-          {(connected || s.status === 'reconnecting') && (
-            <button className="btn ghost" onClick={disconnectLaser}>
-              Rozłącz
-            </button>
-          )}
-        </div>
-        <small className="hint">
-          Dalmierz, który udaje klawiaturę (tryb „klawiatura”/HID, np. Leica, Stabila, Hilti), nie potrzebuje łączenia tutaj: sparuj go
-          w ustawieniach Bluetooth telefonu, dotknij pole wymiaru i zmierz – wynik wpisze się jak z klawiatury.
-        </small>
-        <small className="hint">
-          „Wszystkie urządzenia” pokazuje każde urządzenie BLE w pobliżu i nasłuchuje wszystkich charakterystyk – przydatne, gdy dalmierza
-          nie ma na liście z filtrem.
-        </small>
-      </section>
 
-      <section className="card">
-        <DimInput label="Pole testowe – dotknij, potem zmierz" value={test} onChange={setTest} min={0} unit="m" />
-        {s.last && (
-          <p className="small">
-            Ostatni rozpoznany pomiar: <strong>{fmtMeters(s.last.cm)}</strong> o {time(s.last.at)}
-          </p>
-        )}
-      </section>
+        {supported &&
+          (connected || s.status === 'reconnecting' ? (
+            <button type="button" className="btn lz-big" onClick={disconnectLaser}>
+              Rozłącz dalmierz
+            </button>
+          ) : (
+            <button type="button" className="btn primary lz-big" disabled={busy} onClick={() => connectLaser({ extraServices })}>
+              {busy ? 'Łączenie…' : 'Połącz dalmierz'}
+            </button>
+          ))}
 
-      <section className="card">
-        <div className="field">
-          <label htmlFor="diag-hex">Wyślij bajty (hex)</label>
-          <div className="diag-row">
-            <input id="diag-hex" className="diag-input" value={hex} onChange={(e) => setHex(e.target.value)} spellCheck={false} autoCapitalize="characters" />
-            <button className="btn" disabled={!connected || !bytes} onClick={() => bytes && send(bytes)}>
-              Wyślij
-            </button>
-          </div>
-          <small className="hint">
-            Bosch: włączenie synchronizacji pomiarów (C0 55 02 01 00 1A), aplikacja wysyła je sama po połączeniu. Leica: 67 („g”) wyzwala
-            pomiar z telefonu.
-          </small>
-          {leica && hex !== toHex(LEICA_MEASURE) && (
-            <button className="btn ghost small" onClick={() => setHex(toHex(LEICA_MEASURE))}>
-              Wstaw polecenie Leica „zmierz”
-            </button>
-          )}
-        </div>
-        <div className="field">
-          <label htmlFor="diag-svc">Dodatkowe usługi BLE (UUID, opcjonalnie)</label>
-          <input id="diag-svc" className="diag-input" value={extra} onChange={(e) => setExtra(e.target.value)} spellCheck={false} placeholder="np. 0000fff0-0000-1000-8000-00805f9b34fb" />
-          <small className="hint">Przeglądarka pokazuje tylko usługi zgłoszone przed połączeniem. Ustaw przed „Połącz”.</small>
-        </div>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <h2>Dziennik ({log.length})</h2>
-          <div className="laser-actions">
-            <button className="btn small" onClick={copy} disabled={!log.length}>
-              {copied ? 'Skopiowano' : 'Kopiuj dziennik'}
-            </button>
-            <button className="btn ghost small" onClick={laser.clearLog} disabled={!log.length}>
-              Wyczyść
-            </button>
-          </div>
-        </div>
-        {log.length === 0 ? (
-          <p className="muted small">Brak danych. Połącz dalmierz i wykonaj pomiar.</p>
-        ) : (
-          <ol className="diag-log">
-            {[...log].reverse().map((e) => (
-              <li key={e.id} className={e.kind}>
-                <code>{entryText(e)}</code>
-                {e.kind === 'in' && e.bytes && describe(e.bytes, e.uuid).map((d, i) => <small key={i}>{d}</small>)}
-              </li>
-            ))}
+        {supported && !connected && (
+          <ol className="lz-steps">
+            <li>Włącz dalmierz i Bluetooth na nim (na ekranie dalmierza pojawi się znaczek Bluetooth).</li>
+            <li>Zamknij aplikację producenta (Bosch MeasureOn, Leica DISTO Plan) – dalmierz łączy się tylko z jednym telefonem.</li>
+            <li>Naciśnij „Połącz dalmierz” i wybierz go z listy.</li>
           </ol>
         )}
-      </section>
+
+        <section className="lz-card">
+          <h2>Sprawdź pomiar</h2>
+          <div className={`lz-reading ${s.last ? '' : 'empty'}`} aria-live="polite">
+            {s.last ? fmtMeters(s.last.cm) : '–,––– m'}
+          </div>
+          <p className="lz-text">
+            {s.last
+              ? `Ostatni pomiar o ${time(s.last.at).slice(0, 8)}${s.last.inserted ? ', wpisany do pola' : ''}.`
+              : connected
+                ? 'Naciśnij pomiar na dalmierzu – wynik pokaże się tutaj.'
+                : 'Po połączeniu zmierz cokolwiek – wynik pokaże się tutaj.'}
+          </p>
+          <DimInput label="Pole próbne – dotknij, potem zmierz" value={test} onChange={setTest} min={0} unit="m" hint="Tak samo działa każde pole wymiaru w aplikacji." />
+        </section>
+
+        <details className="lz-fold">
+          <summary>Jakie dalmierze działają</summary>
+          <div className="lz-fold-body">
+            <p className="lz-text">
+              <strong>Bosch</strong> PLR 30 C, 40 C, 50 C i GLM 50 C – sprawdzony na PLR 30 C.
+            </p>
+            <p className="lz-text">
+              <strong>Leica DISTO</strong> z Bluetooth (D1, D110, D2, X3, X4, D510, D810 i inne) – zrobione według opisu producenta, jeszcze
+              niesprawdzone na prawdziwym dalmierzu.
+            </p>
+            <p className="lz-text">
+              <strong>Dalmierz w trybie klawiatury</strong> (Leica, Stabila, Hilti i inne): nie łącz go tutaj. Sparuj go w ustawieniach
+              Bluetooth telefonu, dotknij pole wymiaru i zmierz – wynik wpisze się jak z klawiatury. Działa też na iPhonie.
+            </p>
+          </div>
+        </details>
+
+        <details className="lz-fold">
+          <summary>Nie działa? Wyślij dziennik</summary>
+          <div className="lz-fold-body">
+            <p className="lz-text">
+              Połącz dalmierz, zmierz coś, a potem skopiuj dziennik i wyślij go autorowi aplikacji. Z dziennika widać, co dalmierz
+              naprawdę wysyła{log.length ? ` (zapisanych wpisów: ${log.length})` : ''}.
+            </p>
+            <div className="lz-row">
+              <button type="button" className="btn" onClick={copy} disabled={!log.length}>
+                {copied ? 'Skopiowano' : 'Kopiuj dziennik'}
+              </button>
+              <button type="button" className="btn ghost" onClick={laser.clearLog} disabled={!log.length}>
+                Wyczyść
+              </button>
+            </div>
+          </div>
+        </details>
+
+        <details className="lz-fold">
+          <summary>Dla zaawansowanych</summary>
+          <div className="lz-fold-body">
+            <button type="button" className="btn" disabled={!supported || busy} onClick={() => connectLaser({ diagnostic: true, extraServices })}>
+              Połącz – wszystkie urządzenia
+            </button>
+            <small className="hint">
+              Pokazuje każde urządzenie Bluetooth w pobliżu i nasłuchuje wszystkich charakterystyk – gdy dalmierza nie ma na zwykłej liście.
+            </small>
+            <div className="field">
+              <label htmlFor="diag-svc">Dodatkowe usługi BLE (UUID)</label>
+              <input id="diag-svc" className="diag-input" value={extra} onChange={(e) => setExtra(e.target.value)} spellCheck={false} placeholder="np. 0000fff0-0000-1000-8000-00805f9b34fb" />
+              <small className="hint">Przeglądarka pokazuje tylko usługi zgłoszone przed połączeniem. Wpisz przed „Połącz”.</small>
+            </div>
+            <div className="field">
+              <label htmlFor="diag-hex">Wyślij bajty (hex)</label>
+              <div className="diag-row">
+                <input id="diag-hex" className="diag-input" value={hex} onChange={(e) => setHex(e.target.value)} spellCheck={false} autoCapitalize="characters" />
+                <button type="button" className="btn" disabled={!connected || !bytes} onClick={() => bytes && send(bytes)}>
+                  Wyślij
+                </button>
+              </div>
+              <small className="hint">
+                Bosch: C0 55 02 01 00 1A włącza przesyłanie pomiarów (aplikacja wysyła to sama po połączeniu). Leica: 67 („g”) mierzy z
+                telefonu.
+              </small>
+              {leica && hex !== toHex(LEICA_MEASURE) && (
+                <button type="button" className="btn ghost small" onClick={() => setHex(toHex(LEICA_MEASURE))}>
+                  Wstaw polecenie Leica „zmierz”
+                </button>
+              )}
+            </div>
+            <h3 className="lz-sub">Dziennik ({log.length})</h3>
+            {log.length === 0 ? (
+              <p className="lz-text">Brak danych. Połącz dalmierz i wykonaj pomiar.</p>
+            ) : (
+              <ol className="diag-log">
+                {[...log].reverse().map((e) => (
+                  <li key={e.id} className={e.kind}>
+                    <code>{entryText(e)}</code>
+                    {e.kind === 'in' && e.bytes && describe(e.bytes, e.uuid).map((d, i) => <small key={i}>{d}</small>)}
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+        </details>
+      </main>
     </div>
   );
 }

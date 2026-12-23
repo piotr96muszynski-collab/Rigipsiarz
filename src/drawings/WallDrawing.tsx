@@ -1,3 +1,4 @@
+import { boardStartNote } from '../calc/montage';
 import { FIXER_EDGE, OPENING_JOINT_MIN, bracketPositions, hatFixPositions, HAT_FLANGE, pieceOutline, type BoardFace, type BoardPiece, type CutRect, type StudKind, type WallLayout } from '../calc/layout';
 import { C, ChainH, ChainV, Dim, INK, Legend, Paper, clamp, cm, dedupe, nss } from './svg';
 import { boardById } from '../catalog/rigips';
@@ -117,16 +118,16 @@ export function WallFrameDrawing({ l, title }: { l: WallLayout; title: string })
       <Legend
         items={[
           { color: C.stud, label: `${l.frame === 'cd-lining' || l.frame === 'hat-lining' ? 'profil' : 'słupek'} ${l.studLabel} (rozstaw ${cm(l.spacing * 100)} cm)${l.rows > 1 ? ' – dwa rzędy, drugi identyczny' : ''}` },
-          ...(has('short') ? [{ color: C.short, label: 'słupek skrócony nad/pod otworem' }] : []),
-          ...(has('jamb') ? [{ color: C.jamb, label: `ościeże ${l.studLabel}` }] : []),
-          ...(has('jamb-ua') ? [{ color: C.ua, label: `ościeże UA ${l.profile} + kątowniki` }] : []),
-          ...(has('extra') ? [{ color: C.extra, label: `dodatkowy ${l.studLabel} (narożnik / połączenie)` }] : []),
+          ...(has('short') ? [{ color: C.short, label: 'krótki słupek nad lub pod otworem' }] : []),
+          ...(has('jamb') ? [{ color: C.jamb, label: `słupek przy drzwiach lub oknie (${l.studLabel})` }] : []),
+          ...(has('jamb-ua') ? [{ color: C.ua, label: `wzmocniony słupek przy drzwiach (UA ${l.profile}, przykręcony kątownikami do posadzki i stropu)` }] : []),
+          ...(has('extra') ? [{ color: C.extra, label: `dodatkowy słupek w narożniku lub przy połączeniu ścian (${l.studLabel})` }] : []),
           ...(has('joint') ? [{ color: C.joint, label: `dodatkowy ${l.studLabel} pod styk płyt przy otworze (styki warstw muszą się minąć)` }] : []),
           ...(l.frame === 'hat-lining'
             ? l.tracks.length
               ? [{ color: C.track, label: `${l.trackLabel} poziomo nad/pod otworem (okładzina bez UD przy posadzce i stropie)` }]
               : []
-            : [{ color: C.track, label: `${l.trackLabel} posadzka i strop, nadproża/podokienniki +15 cm na stronę` }]),
+            : [{ color: C.track, label: `${l.trackLabel} na posadzce i suficie; belka nad drzwiami i pod oknem z tego samego profilu, 15 cm dłuższa z każdej strony` }]),
           ...(l.brackets
             ? [
                 {
@@ -141,7 +142,7 @@ export function WallFrameDrawing({ l, title }: { l: WallLayout; title: string })
         ]}
       />
       <figcaption className="muted small">
-        Wymiary w cm. Dolny łańcuch: odległości między osiami słupków liczone od początku ściany (lewa krawędź).
+        Wymiary w cm. Dolny łańcuch: odstępy między osiami sąsiednich słupków.
       </figcaption>
     </figure>
   );
@@ -268,7 +269,7 @@ export function WallBoardsDrawing({ l, face, title }: { l: WallLayout; face: Boa
         {l.frame === 'panel'
           ? `Płyty poziomo, każda w jednym kawałku od ściany do ściany, przykręcone do profilu obwodowego i do warstwy pod spodem. ${face.layer % 2 ? 'Ta warstwa zaczyna się od pasa szerokości pół płyty, żeby styki poziome mijały się ze stykami warstwy niższej.' : 'Zaczynasz od pełnego arkusza przy posadzce.'}`
           : 'Styki pionowe zawsze na słupku. '}
-        {l.frame === 'panel' ? '' : face.offset > 0 ? `Pierwszy pas docięty na ${cm(face.offset * 100)} cm, żeby styki mijały się z sąsiednią okładziną.` : 'Zaczynasz od pełnego arkusza przy lewej krawędzi.'}{' '}
+        {l.frame === 'panel' ? '' : boardStartNote(face)}{' '}
         Wymiary elementów w cm (prostokąt arkusza przed wycięciem).
         {l.openings.length > 0 &&
           ` Przy otworach płyta zachodzi na ościeże i jest wycinana w kształt litery L (U przy wąskim otworze), a styk wypada nad lub pod otworem, co najmniej ${cm(OPENING_JOINT_MIN * 100)} cm od ościeża – dzięki temu narożniki otworu nie pękają.`}

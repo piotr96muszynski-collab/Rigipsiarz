@@ -20,7 +20,7 @@ import { roofBoardLayout } from './atticRoofBoards';
 import { zAt } from './atticRoof';
 
 export function atticRoofRequirement(a: Attic, sys: CeilingSystem, fin: FinishingSettings, grid: AtticGrid & { roof: AtticRoofGrid }): AtticResult {
-  const req = emptyReq();
+  const req = emptyReq(sys.maker ?? 'rigips');
   const warnings = [...grid.warnings];
   const assumptions = [...grid.assumptions];
   const frame = grid.frame;

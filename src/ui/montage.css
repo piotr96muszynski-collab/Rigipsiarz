@@ -1,0 +1,220 @@
+/* ---------- Montaż: jeden element naraz, zakładki Konstrukcja / Układ płyt / Przekrój ---------- */
+.montage .mt-screen {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* wybór elementu: pigułki przewijane w poziomie na telefonie, zawijane na komputerze */
+.mt-picker {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -2px;
+  padding: 2px;
+}
+.mt-picker::-webkit-scrollbar {
+  display: none;
+}
+.mt-picker button {
+  flex: none;
+  min-height: var(--tap);
+  padding: 0 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mt-picker button.on {
+  background: var(--sel);
+  border-color: var(--sel);
+  color: var(--sel-ink);
+}
+@media (min-width: 1024px) {
+  .mt-picker {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+}
+
+.mt-card {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mt-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+}
+.mt-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mt-title h3 {
+  margin: 0;
+  font-family: var(--font-cond);
+  font-size: 1.5rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+.mt-print {
+  flex: none;
+  padding: 0 12px;
+}
+.mt-print svg {
+  width: 22px;
+  height: 22px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+
+/* obniżenie sufitu – duża liczba, potrzebna już przy zakupie wieszaków */
+.mt-drop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 24px;
+  padding: 10px 14px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.mt-drop > div {
+  flex: 1 1 120px;
+  display: flex;
+  flex-direction: column;
+}
+.mt-drop-num {
+  font-family: var(--font-cond);
+  font-weight: 700;
+  font-size: 2rem;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.mt-drop-label {
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.mt-drop p {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* kolejność prac */
+.mt-steps {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+}
+.mt-steps summary {
+  min-height: var(--tap);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+.mt-steps summary::-webkit-details-marker {
+  display: none;
+}
+.mt-steps summary::after {
+  content: '';
+  margin-left: auto;
+  width: 9px;
+  height: 9px;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg) translateY(-3px);
+}
+.mt-steps[open] summary::after {
+  transform: rotate(-135deg) translateY(-3px);
+}
+.mt-steps ol,
+.mt-print-steps {
+  margin: 0;
+  padding: 0 14px 12px 36px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.mt-steps li::marker,
+.mt-print-steps li::marker {
+  font-family: var(--font-cond);
+  font-weight: 700;
+}
+
+/* zakładki elementu */
+.mt-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.mt-tabs button {
+  flex: 1;
+  min-height: 44px;
+  padding: 0 6px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.mt-tabs button.on {
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+.mt-units {
+  margin: -4px 0 0;
+  font-size: 0.9rem;
+}
+.mt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.mt-body h4 {
+  margin: 4px 0 0;
+}
+.mt-faces button {
+  flex: 1 1 auto;
+}
+
+/* desktop: rysunek nie rozciąga się na całą szerokość ekranu */
+@media (min-width: 1024px) {
+  .montage .mt-screen {
+    max-width: 1100px;
+  }
+}
+
+@media print {
+  .mt-print-part {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .mt-print-title {
+    font-size: 1.05rem;
+    border-bottom: 1px solid #999;
+  }
+  .mt-print-steps {
+    padding-left: 22px;
+  }
+}
