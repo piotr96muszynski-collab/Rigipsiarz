@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateProject, ceilingGrid, cutPieces, unitLabel, wallRequirement } from './materials';
+import { calculateProject, ceilingGrid, cutPieces, profileName, unitLabel, wallRequirement } from './materials';
 import { createCeiling, createOpening, createProject, createWall, uid } from '../model/factory';
 import { analyzeJunctions } from '../geometry/geometry';
 import type { Project } from '../model/types';
@@ -29,10 +29,69 @@ describe('rozkrój profili', () => {
     // krótkie docinki idą z długości, którą i tak kupujemy (6 × 2,75 m), a nie z jednej sztuki 3,0 m
     const mixed = cutPieces([2.75, 2.75, 2.75, 2.75, 2.75, 2.75, 0.7, 0.7], [3, 2.6, 2.75, 3.5, 4]);
     expect(mixed.bars.map((b) => b.stock)).toEqual([2.75, 2.75, 2.75, 2.75, 2.75, 2.75, 2.75]);
-    // same krótkie elementy – jak dotąd z długości domyślnej
-    expect(cutPieces([0.7, 0.7], [3, 2.6, 2.75, 3.5, 4]).bars.map((b) => b.stock)).toEqual([3]);
+    // same krótkie elementy – z najkrótszej sztuki, w której się mieszczą (mniej odpadu)
+    expect(cutPieces([0.7, 0.7], [3, 2.6, 2.75, 3.5, 4]).bars.map((b) => b.stock)).toEqual([2.6]);
     const r = cutPieces([2.55], [3, 2.6, 2.75, 3.5, 4]);
     expect(r.bars[0].stock).toBe(2.6);
+  });
+});
+
+describe('rozkrój Auto – najmniej odpadu', () => {
+  it('UW 8,7 m: 3 × 3,0 m zamiast 3 × 4,0 m', () => {
+    const r = cutPieces([8.7], [4, 3]);
+    expect(r.bars.map((b) => b.stock)).toEqual([3, 3, 3]);
+    expect(r.joins).toBe(2);
+  });
+  it('dwa razy 8,7 m: 6 × 3,0 m (18 m) zamiast 5 × 4,0 m (20 m)', () => {
+    const r = cutPieces([8.7, 8.7], [4, 3]);
+    expect(r.bars.reduce((a, b) => a + b.stock, 0)).toBeCloseTo(18);
+  });
+  it('8 m: dwie sztuki 4,0 m', () => {
+    // 8 m: 2 × 4,0 m (8 m, 1 styk) zamiast 3 × 3,0 m (9 m, 2 styki)
+    const r = cutPieces([8], [4, 3]);
+    expect(r.bars.map((b) => b.stock)).toEqual([4, 4]);
+    expect(r.joins).toBe(1);
+  });
+  it('CD: przedłużenia zawsze z najdłuższego profilu (łączniki na rysunkach i w 3D)', () => {
+    const r = cutPieces([8.7], [4, 3], 0, { fixedJoins: true });
+    expect(r.bars.filter((b) => b.pieces.length === 1 && b.pieces[0] === 4)).toHaveLength(2);
+    expect(r.joins).toBe(2);
+  });
+  it('jedna długość z ustawienia – bez zmian', () => {
+    expect(cutPieces([8.7], [4]).bars.map((b) => b.stock)).toEqual([4, 4, 4]);
+  });
+  it('wszystkie elementy się mieszczą – w każdej sztuce', () => {
+    const pieces = [8.7, 5.2, 2.75, 2.75, 1.2, 0.6, 0.6, 3.9];
+    const r = cutPieces(pieces, [3, 2.6, 2.75, 3.5, 4], 0.75);
+    for (const b of r.bars) expect(b.pieces.reduce((a, x) => a + x, 0)).toBeLessThanOrEqual(b.stock + 1e-9);
+  });
+});
+
+describe('nazwy profili wg producenta systemu', () => {
+  const totalFor = (systemId: string, boardId: string) => {
+    const p = straightWall(400);
+    p.walls[0].systemId = systemId;
+    p.walls[0].boardId = boardId;
+    return calculateProject(p).total.filter((l) => l.group === 'Profile').map((l) => l.name);
+  };
+  it('Rigips – „Profil Rigips CW 75”', () => {
+    expect(totalFor('W-CW75-1', 'RB12.5').some((n) => n.startsWith('Profil Rigips CW 75'))).toBe(true);
+  });
+  it.each([
+    ['KN-W111-CW50', 'KN-A13', 'Knauf'],
+    ['NG-SD-CW50-1', 'NG-GKB12.5', 'Norgips'],
+    ['SN-W-A50-1', 'SN-EXP12.5', 'Siniat'],
+  ])('%s – profile z marką %s, bez „Rigips”', (sys, board, brand) => {
+    const names = totalFor(sys, board);
+    expect(names.length).toBeGreaterThan(0);
+    for (const n of names) expect(n).not.toContain('Rigips');
+    expect(names.some((n) => n.startsWith(`Profil ${brand} CW`))).toBe(true);
+    expect(names.some((n) => n.startsWith(`Profil ${brand} UW`))).toBe(true);
+  });
+  it('kilku producentów – nazwa bez marki', () => {
+    expect(profileName('Profil Rigips CW 75', new Set(['rigips', 'knauf']))).toBe('Profil CW 75');
+    expect(profileName('Profil Rigips CD 60', new Set(['atlas']))).toBe('Profil CD 60');
+    expect(profileName('Profil usztywniający UA 50', new Set(['knauf']))).toBe('Profil usztywniający UA 50');
   });
 });
 
