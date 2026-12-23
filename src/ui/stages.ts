@@ -1,7 +1,7 @@
 /** Sekcje (widoki) projektu */
 export type Tab = 'plan' | 'list' | 'elements' | 'joints' | '3d' | 'drawings' | 'settings';
 
-/** Etapy pracy – główna nawigacja projektu (dolny pasek na telefonie, górny na komputerze) */
+/** Części projektu – główna nawigacja (dolny pasek na telefonie, górny na komputerze) */
 export type StageId = 'wymiary' | 'materialy' | 'montaz';
 
 export interface StageView {
@@ -16,14 +16,15 @@ export interface Stage {
 }
 
 /**
- * Etapy idą za kolejnością roboty: wymiary → materiały → montaż. Każdy ma dwa widoki.
+ * Kolejność jak w robocie: plan (wymiary) → zakupy (materiały) → montaż. Każda część ma dwa widoki.
+ * Nazwy mówią, co się zobaczy po dotknięciu: plan, listę zakupów, rysunki montażowe.
  * Na komputerze lista ścian ma obok siebie listę zakupów, więc nazywa się szerzej.
  */
 export function stagesFor(wide: boolean): Stage[] {
   return [
     {
       id: 'wymiary',
-      label: 'Wymiary',
+      label: 'Plan',
       views: [
         { id: 'plan', label: 'Plan' },
         { id: 'elements', label: wide ? 'Ściany, sufity i materiały' : 'Ściany i sufity' },
@@ -31,7 +32,7 @@ export function stagesFor(wide: boolean): Stage[] {
     },
     {
       id: 'materialy',
-      label: 'Materiały',
+      label: 'Zakupy',
       views: [
         { id: 'list', label: 'Zakupy' },
         { id: 'joints', label: 'Wykończenie' },
