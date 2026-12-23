@@ -192,10 +192,10 @@ export function quickProject(q: QuickInput): Project {
     q.mode === 'wall'
       ? `Ściana ${m(q.length)} × ${m(q.height)}`
       : q.mode === 'room'
-        ? `Pokój ${m(q.width)} × ${m(q.length)}`
+        ? `Pokój ${m(q.length)} × ${m(q.width)}`
         : q.mode === 'lining'
-          ? `Okładziny ${m(q.width)} × ${m(q.length)}`
-          : `Sufit ${m(q.width)} × ${m(q.length)}`;
+          ? `Okładziny ${m(q.length)} × ${m(q.width)}`
+          : `Sufit ${m(q.length)} × ${m(q.width)}`;
   const p = createProject(label);
   p.settings.defaultHeight = q.height;
   p.settings.defaultWallSystem = q.wallSystemId;
