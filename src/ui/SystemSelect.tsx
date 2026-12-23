@@ -39,6 +39,7 @@ import { atticSystemShort } from '../catalog/systemLabel';
 import { DimInput } from './DimInput';
 import { useBack } from './back';
 import { useMakerPref } from './prefs';
+import { makerOfPref } from '../calc/quickChoice';
 import { ceilingPickFacts, fireWords, soundWords, systemsCount, wallPickBuild, wallPickFacts } from './systemWords';
 import './systems.css';
 
@@ -309,12 +310,13 @@ type MakerFilter = Maker | 'all';
 
 /**
  * Producent w doborze: na start ten, na którego materiałach pracuje użytkownik (zapamiętany na ekranie
- * startowym), dopóki sam go nie zmieni; „Nie wiem” = wszyscy.
+ * startowym), dopóki sam go nie zmieni. „Nie wiem” = Rigips, jak na ekranie startowym (najczęstszy w sklepach).
  */
 function useWizardMaker(rows: Row[]): [MakerFilter, (m: MakerFilter) => void] {
   const [pref] = useMakerPref();
   const [picked, setPicked] = useState<MakerFilter | null>(null);
-  const fromPref = pref && pref !== 'any' && rows.some((r) => r.maker === pref) ? pref : 'all';
+  const want = pref ? makerOfPref(pref) : undefined;
+  const fromPref = want && rows.some((r) => r.maker === want) ? want : 'all';
   return [picked ?? fromPref, setPicked];
 }
 
