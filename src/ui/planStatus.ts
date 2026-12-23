@@ -38,7 +38,7 @@ export function planStatus(s: StatusInput): Status {
     };
   switch (s.tool) {
     case 'select':
-      if (s.empty) return { text: s.touch ? 'Pusty plan. Dotknij „Dodaj”, żeby zacząć.' : 'Pusty plan. Wybierz narzędzie u góry, żeby zacząć.', done: false };
+      if (s.empty) return { text: s.touch ? 'Pusty plan. Dotknij „Dodaj”, żeby zacząć.' : 'Pusty plan. Wybierz po lewej, co dodać – np. „Pokój z płyt”.', done: false };
       return {
         text: s.touch ? 'Dotknij ściany, żeby ją zmienić. Przytrzymaj, żeby przesunąć.' : 'Kliknij ścianę, żeby ją zmienić. Prawy przycisk – więcej.',
         done: false,

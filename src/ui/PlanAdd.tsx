@@ -16,6 +16,8 @@ export interface AddChoice {
   tool: Tool;
   layer?: Layer;
   pict: ReactNode;
+  /** Skrót klawiszowy na komputerze (litera); cyfra = miejsce na liście */
+  key?: string;
 }
 
 /* Rysunki kafli: ściana z płyt jasna z czarnym obrysem, mur w kolorze cegły/tynku jak na planie */
@@ -33,12 +35,13 @@ const brick = (d: string) => (
 );
 
 export const ADD_CHOICES: AddChoice[] = [
-  { id: 'wall', label: 'Ściana z płyt', tool: 'wall', layer: 'new', pict: plate('M6 30h44') },
-  { id: 'room', label: 'Pokój z płyt', tool: 'room', layer: 'new', pict: plate('M10 8h36v32H10z') },
+  { id: 'wall', label: 'Ściana z płyt', tool: 'wall', layer: 'new', key: 'w', pict: plate('M6 30h44') },
+  { id: 'room', label: 'Pokój z płyt', tool: 'room', layer: 'new', key: 'r', pict: plate('M10 8h36v32H10z') },
   {
     id: 'ceiling',
     label: 'Sufit',
     tool: 'ceiling',
+    key: 's',
     pict: (
       <>
         <rect x="8" y="8" width="40" height="32" fill="var(--surface)" stroke="currentColor" strokeWidth="2.5" />
@@ -46,18 +49,20 @@ export const ADD_CHOICES: AddChoice[] = [
       </>
     ),
   },
-  { id: 'mur', label: 'Mur, który już stoi', tool: 'wall', layer: 'existing', pict: brick('M6 30h44') },
+  { id: 'mur', label: 'Mur, który już stoi', tool: 'wall', layer: 'existing', key: 'm', pict: brick('M6 30h44') },
   { id: 'mury', label: 'Pokój z murów', tool: 'room', layer: 'existing', pict: brick('M12 10h32v28H12z') },
   {
     id: 'attic',
     label: 'Poddasze',
     tool: 'attic',
+    key: 'p',
     pict: <path d="M6 40V28L28 8l22 20v12z" fill="var(--surface)" stroke="currentColor" strokeWidth="2.5" strokeLinejoin="round" />,
   },
   {
     id: 'door',
     label: 'Drzwi',
     tool: 'door',
+    key: 'd',
     pict: (
       <>
         <path d="M8 40h8M40 40h8" stroke="currentColor" strokeWidth="5" />
@@ -69,6 +74,7 @@ export const ADD_CHOICES: AddChoice[] = [
     id: 'window',
     label: 'Okno',
     tool: 'window',
+    key: 'o',
     pict: (
       <>
         <path d="M4 28h10M42 28h10" stroke="currentColor" strokeWidth="7" />
@@ -78,6 +84,26 @@ export const ADD_CHOICES: AddChoice[] = [
     ),
   },
 ];
+
+/** Wybór z listy „Dodaj”, który odpowiada narzędziu i warstwie (podświetlenie na komputerze) */
+export function activeChoice(tool: Tool, layer: Layer): AddChoice | undefined {
+  return ADD_CHOICES.find((c) => c.tool === tool && (!c.layer || c.layer === layer));
+}
+
+/**
+ * Skrót klawiszowy → wybór: litera z listy albo cyfra wg kolejności na pasku (1 = Wybierz, 2 = pierwszy kafel…).
+ * 'select' = Wybierz (V albo 1).
+ */
+export function choiceForKey(key: string): AddChoice | 'select' | undefined {
+  const k = key.toLowerCase();
+  if (k === 'v' || k === '1') return 'select';
+  const n = Number(k);
+  if (Number.isInteger(n) && n >= 2 && n <= ADD_CHOICES.length + 1) return ADD_CHOICES[n - 2];
+  return ADD_CHOICES.find((c) => c.key === k);
+}
+
+/** Skrót pokazywany przy kaflu na komputerze: litera, a gdy jej brak – cyfra */
+export const shortcutLabel = (c: AddChoice) => (c.key ?? String(ADD_CHOICES.indexOf(c) + 2)).toUpperCase();
 
 const CloseIcon = () => (
   <svg viewBox="0 0 24 24" aria-hidden>
@@ -297,5 +323,50 @@ function Row({ name, detail, extra, onClick }: { name: string; detail: string; e
         </svg>
       </button>
     </li>
+  );
+}
+
+/**
+ * Komputer: te same kafle co „Dodaj” na telefonie (te same nazwy, rysunki i kolejność), tylko stale widoczne
+ * z lewej strony planu – jedno kliknięcie wybiera, co rysujesz. Przy każdym skrót klawiszowy.
+ */
+export function ToolPalette({
+  tool,
+  layer,
+  onSelect,
+  onPick,
+}: {
+  tool: Tool;
+  layer: Layer;
+  onSelect: () => void;
+  onPick: (c: AddChoice) => void;
+}) {
+  const active = tool === 'select' ? undefined : activeChoice(tool, layer);
+  return (
+    <div className="pl-palette" role="toolbar" aria-label="Co dodać" aria-orientation="vertical">
+      <button className={`pl-pal-btn pl-pal-select ${tool === 'select' ? 'on' : ''}`} aria-pressed={tool === 'select'} onClick={onSelect} title="Wybierz i zmieniaj (V)">
+        <svg viewBox="0 0 24 24" aria-hidden>
+          <path d="M6 3l12 9-5.5 1L15 20l-2.5 1-2.5-7L6 18z" />
+        </svg>
+        <span>Wybierz</span>
+        <kbd>V</kbd>
+      </button>
+      <p className="pl-pal-head">Dodaj</p>
+      {ADD_CHOICES.map((c) => (
+        <button
+          key={c.id}
+          className={`pl-pal-btn pl-pal-${c.id} ${active?.id === c.id ? 'on' : ''}`}
+          aria-pressed={active?.id === c.id}
+          onClick={() => onPick(c)}
+          title={`${c.label} (${shortcutLabel(c)})`}
+        >
+          <svg viewBox="0 0 56 48" aria-hidden className="pl-pal-pict">
+            {c.pict}
+          </svg>
+          <span>{c.label}</span>
+          <kbd>{shortcutLabel(c)}</kbd>
+        </button>
+      ))}
+    </div>
   );
 }

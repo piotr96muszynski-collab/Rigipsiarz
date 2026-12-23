@@ -5,11 +5,13 @@ import type { Attic, Ceiling, Lining, Opening, OpeningKind, Point, Project, Wall
 export const uid = () =>
   (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).slice(0, 12);
 
-export function createProject(name = 'Nowy projekt'): Project {
+export function createProject(name?: string): Project {
   const now = Date.now();
   return {
     id: uid(),
-    name,
+    name: name ?? 'Nowy projekt',
+    // nazwa domyślna idzie za planem; nazwa podana wprost (przykład, plik) zostaje
+    autoName: name === undefined,
     createdAt: now,
     updatedAt: now,
     nodes: [],
@@ -121,6 +123,7 @@ export function createAttic(overrides: Partial<Attic> = {}): Attic {
 export function quickAtticProject(a: Attic): Project {
   const p = createProject(`Poddasze ${String(a.width / 100).replace('.', ',')} × ${String(a.length / 100).replace('.', ',')}`);
   p.attics = [{ ...a, plan: a.plan ?? { x: 0, y: 0 } }];
+  p.autoName = true;
   return p;
 }
 
@@ -197,6 +200,7 @@ export function quickProject(q: QuickInput): Project {
           ? `Okładziny ${m(q.length)} × ${m(q.width)}`
           : `Sufit ${m(q.length)} × ${m(q.width)}`;
   const p = createProject(label);
+  p.autoName = true;
   p.settings.defaultHeight = q.height;
   p.settings.defaultWallSystem = q.wallSystemId;
   p.settings.defaultCeilingSystem = q.ceilingSystemId;
@@ -276,6 +280,7 @@ export function duplicateProject(p: Project, now = Date.now()): Project {
   const copy: Project = structuredClone(p);
   copy.id = uid();
   copy.name = `${p.name} (kopia)`;
+  copy.autoName = false;
   copy.createdAt = now;
   copy.updatedAt = now;
   return copy;
