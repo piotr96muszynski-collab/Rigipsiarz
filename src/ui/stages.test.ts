@@ -3,7 +3,7 @@ import { SUBVIEWS, stageOf, stagesFor, viewForStage, type Tab } from './stages';
 
 describe('etapy pracy w nawigacji projektu', () => {
   it('każdy widok poza ustawieniami należy do dokładnie jednego etapu', () => {
-    const tabs: Tab[] = ['plan', 'elements', 'list', 'drawings', '3d'];
+    const tabs: Tab[] = ['plan', 'list', 'drawings', '3d'];
     for (const wide of [false, true]) {
       const all = stagesFor(wide).flatMap((s) => s.views.map((v) => v.id));
       expect([...all].sort()).toEqual([...tabs].sort());
@@ -13,11 +13,14 @@ describe('etapy pracy w nawigacji projektu', () => {
 
   it('przypisuje widoki do etapów wymiary, materiały, montaż', () => {
     expect(stageOf('plan')).toBe('wymiary');
-    expect(stageOf('elements')).toBe('wymiary');
     expect(stageOf('list')).toBe('materialy');
     expect(stageOf('joints')).toBe('materialy');
     expect(stageOf('drawings')).toBe('montaz');
     expect(stageOf('3d')).toBe('montaz');
+  });
+
+  it('plan nie ma drugiego widoku (lista ścian jest w panelu planu)', () => {
+    for (const wide of [false, true]) expect(stagesFor(wide)[0].views.map((v) => v.id)).toEqual(['plan']);
   });
 
   it('zakupy mają jeden widok, wykończenie otwiera się z listy', () => {

@@ -42,8 +42,8 @@ export function ceilingMoreSummary(s: CeilingMoreState): string[] {
   return out;
 }
 
-/** Jedna linia opisu otworu w zwiniętej liście: „Drzwi 1: 90×205 cm · 100 cm od początku” */
+/** Jedna linia opisu otworu w zwiniętej liście: „Drzwi 1: 90×205 cm · 100 cm od końca A” */
 export function openingSummary(o: { kind: 'door' | 'window'; width: number; height: number; sill: number; offset: number }, name: string) {
   const r = (v: number) => Math.round(v);
-  return `${name}: ${r(o.width)}×${r(o.height)} cm${o.kind === 'window' ? ` · parapet ${r(o.sill)} cm` : ''} · ${r(o.offset)} cm od początku`;
+  return `${name}: ${r(o.width)}×${r(o.height)} cm${o.kind === 'window' ? ` · parapet ${r(o.sill)} cm` : ''} · ${r(o.offset)} cm od końca A`;
 }

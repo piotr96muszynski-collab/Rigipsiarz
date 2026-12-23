@@ -16,6 +16,9 @@ import { EXIT_FULLSCREEN_ICON, FULLSCREEN_ICON } from './fullscreen';
 import { LengthSheet } from './LengthSheet';
 import { fmtMeters } from './useLaser';
 import { fmtCm, fmtNum } from './wallStyle';
+import { ONE_SHOT, planStatus, type Layer } from './planStatus';
+import { AddSheet, ListBar, ListSheet, PlanList, type AddChoice } from './PlanAdd';
+import './plan.css';
 
 interface Props {
   project: Project;
@@ -29,79 +32,49 @@ interface Props {
   onShowList: () => void;
 }
 
-const TOOLS: { id: Tool; label: string; hint: string; icon: React.ReactNode }[] = [
+const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
   {
     id: 'select',
     label: 'Wybierz',
-    hint: 'Dotknij ściany, otworu lub sufitu, aby go edytować. Przeciągnij punkt, aby zmienić kształt, albo zaznaczoną ścianę, aby ją przesunąć (na telefonie wystarczy przytrzymać ścianę i przeciągnąć) – przyciąga do osi innych ścian i kątów prostych.',
     icon: <path d="M6 3l12 9-5.5 1L15 20l-2.5 1-2.5-7L6 18z" />,
   },
   {
     id: 'wall',
     label: 'Ściana',
-    hint: 'Przeciągnij, aby narysować ścianę, albo dotykaj kolejnych punktów. Przyciąga do węzłów, ścian i kątów co 45°.',
     icon: <path d="M3 17L17 3l4 4L7 21H3z" />,
   },
   {
     id: 'room',
     label: 'Pokój',
-    hint: 'Przeciągnij prostokąt – powstaną 4 połączone ściany z narożnikami.',
     icon: <rect x="4" y="4" width="16" height="16" rx="1" />,
   },
   {
     id: 'door',
     label: 'Drzwi',
-    hint: 'Dotknij ściany w miejscu, gdzie mają być drzwi. Wymiary zmienisz w panelu.',
     icon: <path d="M5 20h14M7 20V4h10v16M14 12h.01" />,
   },
   {
     id: 'window',
     label: 'Okno',
-    hint: 'Dotknij ściany w miejscu, gdzie ma być okno. Wymiary i parapet zmienisz w panelu.',
     icon: <path d="M4 4h16v16H4zM12 4v16M4 12h16" />,
   },
   {
     id: 'ceiling',
     label: 'Sufit',
-    hint: 'Dotknij wnętrza zamkniętego pomieszczenia albo przeciągnij prostokąt sufitu.',
     icon: <path d="M3 8h18M6 8v3M12 8v3M18 8v3M3 4h18" />,
   },
   {
     id: 'attic',
     label: 'Poddasze',
-    hint: 'Dotknij wnętrza zamkniętego pomieszczenia albo przeciągnij prostokąt poddasza. Kalenica idzie wzdłuż dłuższego boku, przekrój ustawisz w panelu.',
     icon: <path d="M3 13l9-8 9 8M6 11v8h12v-8M9 14h6" />,
   },
 ];
 
-type Layer = 'existing' | 'new';
-
+/** Warstwy na komputerze (na telefonie wybiera je kafel „Dodaj”) */
 const LAYERS: { id: Layer; label: string }[] = [
-  { id: 'existing', label: 'Istniejące ściany' },
-  { id: 'new', label: 'Nowa zabudowa' },
+  { id: 'new', label: 'Ściany z płyt' },
+  { id: 'existing', label: 'Mury, które stoją' },
 ];
-
-const EXISTING_HINT = {
-  wall: 'Obrysuj istniejące ściany po licu od strony pomieszczenia – od narożnika do narożnika. Zamknij obrys w pierwszym punkcie.',
-  room: 'Przeciągnij prostokąt – powstanie obrys z 4 istniejących ścian (np. pustego pokoju). Okna i drzwi dodasz narzędziami obok.',
-};
-
-/** Podpowiedzi narzędzi raz zamknięte (albo użyte) nie wracają – pamiętane na tym urządzeniu */
-const HINTS_KEY = 'rigipsiarz.hintsSeen';
-function loadHints(): Record<string, boolean> {
-  try {
-    return JSON.parse(localStorage.getItem(HINTS_KEY) ?? '{}') ?? {};
-  } catch {
-    return {};
-  }
-}
-function saveHints(h: Record<string, boolean>) {
-  try {
-    localStorage.setItem(HINTS_KEY, JSON.stringify(h));
-  } catch {
-    /* pamięć przeglądarki niedostępna – podpowiedzi wrócą po odświeżeniu */
-  }
-}
 
 export interface FullscreenControl {
   on: boolean;
@@ -113,21 +86,18 @@ export interface FullscreenControl {
 }
 
 export function PlanTab({ project, calc, update, commit, wide, onShowList, fullscreen }: Props) {
-  const [tool, setTool] = useState<Tool>(project.walls.length || project.attics?.length ? 'select' : 'wall');
-  // pusty projekt zaczynamy od obrysu istniejącej przestrzeni, potem wstawia się nową zabudowę
-  const [layer, setLayer] = useState<Layer>(project.walls.length || project.ceilings.length || project.attics?.length ? 'new' : 'existing');
+  const isEmpty = !project.walls.length && !project.ceilings.length && !project.attics?.length;
+  // telefon: zaczynamy od wybierania, a pusty plan od razu pyta „Co dodać?”; komputer: od rysowania ściany z płyt
+  const [tool, setTool] = useState<Tool>(isEmpty && wide ? 'wall' : 'select');
+  // nowa ściana to domyślnie ściana z płyt – mur (warstwa „istniejące”) wybiera się świadomie
+  const [layer, setLayer] = useState<Layer>('new');
+  const [addOpen, setAddOpen] = useState(isEmpty && !wide);
+  const [listOpen, setListOpen] = useState(false);
   const [selection, setSelectionRaw] = useState<Selection>(null);
   const [expanded, setExpanded] = useState(false);
   const [fitSignal, setFitSignal] = useState(0);
   const [zoom, setZoom] = useState({ seq: 0, factor: 1 });
   const [msg, setMsg] = useState<string | null>(null);
-  const [hintSeen, setHintSeenRaw] = useState<Record<string, boolean>>(loadHints);
-  const setHintSeen = (fn: (h: Record<string, boolean>) => Record<string, boolean>) =>
-    setHintSeenRaw((h) => {
-      const next = fn(h);
-      if (next !== h) saveHints(next);
-      return next;
-    });
   const [multi, setMulti] = useState(false);
   const [defaultsOpen, setDefaultsOpen] = useState(false);
   /** ściana, której długość zmienia się w oknie po dotknięciu opisu wymiaru */
@@ -136,14 +106,35 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
   const sheetRef = useRef<HTMLDivElement>(null);
   const [sheetH, setSheetH] = useState(0);
 
-  // podpowiedź znika, gdy narzędzie zostało użyte
-  const shape = project.walls.length + project.ceilings.length * 1000 + project.walls.reduce((n, w) => n + w.openings.length, 0) * 1e6;
+  // na telefonie pokój, sufit, poddasze, drzwi i okno wstawia się po jednym – potem wraca wybieranie
+  const shape = project.walls.length + project.ceilings.length * 1000 + (project.attics?.length ?? 0) * 1e5 + project.walls.reduce((n, w) => n + w.openings.length, 0) * 1e6;
   const lastShape = useRef(shape);
+  const existingCount = project.walls.filter((w) => !isNewWall(w)).length;
+  const lastExisting = useRef(existingCount);
   useEffect(() => {
-    const key = tool === 'wall' || tool === 'room' ? `${tool}-${layer}` : tool;
-    if (shape !== lastShape.current) setHintSeen((h) => (h[key] ? h : { ...h, [key]: true }));
+    if (shape !== lastShape.current && !wide && ONE_SHOT.includes(tool)) setTool('select');
     lastShape.current = shape;
-  }, [shape, tool, layer]);
+  }, [shape, tool, wide]);
+  // pierwszy narysowany mur: od razu mówimy, że mur nie trafia do zakupów (laik rysował mur i dziwił się pustej liście)
+  useEffect(() => {
+    if (existingCount > lastExisting.current && lastExisting.current === 0 && !project.walls.some(isNewWall))
+      onMessage('Mur to ściana, która już stoi – nie liczymy jej w zakupach. Dotknij muru, żeby dodać na nim płyty.', 7000);
+    lastExisting.current = existingCount;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [existingCount]);
+
+  const pickAdd = (c: AddChoice) => {
+    setAddOpen(false);
+    setSelectionRaw(null);
+    setExpanded(false);
+    setMulti(false);
+    if (c.layer) setLayer(c.layer);
+    setTool(c.tool);
+  };
+  const finishTool = () => {
+    setMulti(false);
+    setTool('select');
+  };
 
   const setSelection = (s: Selection) => {
     setSelectionRaw(s);
@@ -152,10 +143,10 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
     if (!s) setExpanded(false);
   };
 
-  const onMessage = (m: string) => {
+  const onMessage = (m: string, ms = 3200) => {
     setMsg(m);
     clearTimeout(msgTimer.current);
-    msgTimer.current = setTimeout(() => setMsg(null), 3200);
+    msgTimer.current = setTimeout(() => setMsg(null), ms);
   };
   useEffect(() => () => clearTimeout(msgTimer.current), []);
 
@@ -178,7 +169,7 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
   useEffect(() => {
     const el = sheetRef.current;
     if (!el || wide) {
-      setSheetH(wide ? 0 : 64);
+      setSheetH(wide ? 0 : 68);
       return;
     }
     const ro = new ResizeObserver(() => setSheetH(el.getBoundingClientRect().height));
@@ -349,16 +340,23 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
     return () => window.removeEventListener('keydown', onKey);
   }, []);
 
-  const current = TOOLS.find((t) => t.id === tool)!;
   const layered = tool === 'wall' || tool === 'room';
-  const hintKey = multi ? 'multi' : layered ? `${tool}-${layer}` : tool;
-  const hintText = multi
-    ? 'Dotykaj kolejnych ścian, żeby dodać je do zaznaczenia (drugie dotknięcie odznacza). Przeciągnij zaznaczoną ścianę, żeby przesunąć wszystkie.'
-    : layered && layer === 'existing'
-      ? EXISTING_HINT[tool as 'wall' | 'room']
-      : current.hint;
-  const showHint = !hintSeen[hintKey] && !msg && !(hasSel && !wide);
-  const empty = project.walls.length === 0 && project.ceilings.length === 0 && !project.attics?.length;
+  const status = planStatus({
+    tool,
+    layer,
+    multi,
+    picked: multiIds.length,
+    empty: isEmpty,
+    touch: !wide,
+    hasWalls: project.walls.length > 0,
+  });
+  const pickFromList = (s: Selection) => {
+    setListOpen(false);
+    setMulti(false);
+    setTool('select');
+    setSelectionRaw(s);
+    setExpanded(true);
+  };
 
   const inspector = (
     <Inspector
@@ -374,12 +372,12 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
       onShowList={onShowList}
       wide={wide}
       onSelect={setSelection}
-      onResetHints={Object.keys(hintSeen).length ? () => setHintSeen(() => ({})) : undefined}
     />
   );
   const showDefaults = layered && layer === 'new';
-  // na telefonie otwarty panel ustawień nowych ścian zajmuje miejsce paska podsumowania (żeby nic go nie zasłaniało)
+  // na telefonie otwarty panel ustawień nowych ścian zajmuje miejsce paska u dołu (żeby nic go nie zasłaniało)
   const panelOnPhone = !wide && !hasSel && showDefaults && defaultsOpen;
+  const showAdd = !wide && tool === 'select' && !multi && !hasSel && !panelOnPhone;
 
   return (
     <div className={`plan-layout ${wide ? 'wide' : ''}`}>
@@ -432,22 +430,24 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
           />
         )}
 
-        <div className="plan-toolbar" role="toolbar" aria-label="Narzędzia planu">
-          {TOOLS.map((t) => (
-            <button
-              key={t.id}
-              className={tool === t.id ? 'on' : ''}
-              aria-pressed={tool === t.id}
-              onClick={() => setTool(t.id)}
-              title={t.label}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden>
-                {t.icon}
-              </svg>
-              <span>{t.label}</span>
-            </button>
-          ))}
-        </div>
+        {wide && (
+          <div className="plan-toolbar" role="toolbar" aria-label="Narzędzia planu">
+            {TOOLS.map((t) => (
+              <button
+                key={t.id}
+                className={tool === t.id ? 'on' : ''}
+                aria-pressed={tool === t.id}
+                onClick={() => setTool(t.id)}
+                title={t.label}
+              >
+                <svg viewBox="0 0 24 24" aria-hidden>
+                  {t.icon}
+                </svg>
+                <span>{t.label}</span>
+              </button>
+            ))}
+          </div>
+        )}
 
         <div className="plan-view-btns">
           {fullscreen && (
@@ -499,23 +499,35 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
           // nad zwiniętym panelem zostaje więcej miejsca
           style={!wide && hasSel && sheetH ? { bottom: sheetH + 8 } : undefined}
         >
-          <div className="plan-layer" role="radiogroup" aria-label="Co rysujesz">
-            {LAYERS.map((l) => (
-              <button
-                key={l.id}
-                role="radio"
-                aria-checked={layer === l.id}
-                className={`${layer === l.id ? 'on' : ''} layer-${l.id}`}
-                onClick={() => {
-                  setLayer(l.id);
-                  if (tool !== 'wall' && tool !== 'room') setTool('wall');
-                }}
-              >
-                <i aria-hidden />
-                {l.label}
-              </button>
-            ))}
-          </div>
+          {!defaultsOpen && (wide || !hasSel || msg) && (
+            <div className={`plan-status ${msg ? 'msg' : ''}`} role="status" aria-live="polite">
+              <span>{msg ?? status.text}</span>
+              {status.done && (
+                <button className="plan-status-done" onClick={finishTool}>
+                  Gotowe
+                </button>
+              )}
+            </div>
+          )}
+          {wide && (
+            <div className="plan-layer" role="radiogroup" aria-label="Co rysujesz">
+              {LAYERS.map((l) => (
+                <button
+                  key={l.id}
+                  role="radio"
+                  aria-checked={layer === l.id}
+                  className={`${layer === l.id ? 'on' : ''} layer-${l.id}`}
+                  onClick={() => {
+                    setLayer(l.id);
+                    if (tool !== 'wall' && tool !== 'room') setTool('wall');
+                  }}
+                >
+                  <i aria-hidden />
+                  {l.label}
+                </button>
+              ))}
+            </div>
+          )}
           {showDefaults && (
             <button className={`plan-chip ${defaultsOpen ? 'on' : ''}`} aria-expanded={defaultsOpen} onClick={() => setDefaultsOpen((x) => !x)}>
               <span className="muted">Nowe ściany:</span> <strong>{systemShort(project.settings.defaultWallSystem, project.settings.wallDefaults?.boardId)}</strong>
@@ -538,7 +550,7 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
               <WallDefaultsEditor project={project} update={update} />
             </div>
           )}
-          {tool === 'select' && (
+          {wide && tool === 'select' && (
             <button
               className={`plan-chip ${multi ? 'on' : ''}`}
               aria-pressed={multi}
@@ -546,64 +558,49 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
                 setMulti((x) => !x);
                 if (multi && multiIds.length) setSelection(null);
               }}
-              title="Zaznaczaj kilka ścian (na komputerze także Shift + klik)"
+              title="Zaznaczaj kilka ścian (także Shift + klik)"
             >
               <svg viewBox="0 0 24 24" aria-hidden>
                 <path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z" />
               </svg>
-              {multi ? `Zaznaczanie kilku${multiIds.length ? ` (${multiIds.length})` : ''} · gotowe` : 'Zaznacz kilka'}
+              Zaznacz kilka
             </button>
-          )}
-          {(msg || showHint) && !defaultsOpen && (
-            <div className={`plan-hint ${msg ? 'msg' : ''}`} role="status">
-              <span>{msg ?? hintText}</span>
-              {!msg && (
-                <button className="hint-close" onClick={() => setHintSeen((h) => ({ ...h, [hintKey]: true }))} aria-label="Ukryj podpowiedź">
-                  ×
-                </button>
-              )}
-            </div>
           )}
         </div>
 
-        {empty && layered && !wide && !defaultsOpen && (
+        {isEmpty && !addOpen && !wide && tool === 'select' && (
           <div className="plan-empty" aria-hidden>
-            <p>
-              {layer === 'existing'
-                ? 'Zacznij od obrysu: narysuj istniejące ściany mieszkania palcem albo prostokątem „Pokój”. Potem wybierz „Nowa zabudowa”.'
-                : 'Narysuj pierwszą ścianę palcem albo wybierz „Pokój”, żeby od razu wstawić 4 ściany.'}
-            </p>
+            <p>Tu pojawi się rysunek. Dotknij „Dodaj” i wybierz „Pokój z płyt” albo „Ściana z płyt”.</p>
           </div>
         )}
 
-        {!wide && (hasSel ? <div className="plan-sheet" ref={sheetRef}>{inspector}</div> : !panelOnPhone && <SummaryBar calc={calc} onShowList={onShowList} />)}
+        {showAdd && (
+          <button className="pl-add" onClick={() => setAddOpen(true)} aria-haspopup="dialog">
+            <svg viewBox="0 0 24 24" aria-hidden>
+              <path d="M12 5v14M5 12h14" />
+            </svg>
+            Dodaj
+          </button>
+        )}
+
+        {!wide &&
+          (hasSel ? (
+            <div className="plan-sheet" ref={sheetRef}>
+              {inspector}
+            </div>
+          ) : (
+            !panelOnPhone && <ListBar project={project} calc={calc} onOpen={() => setListOpen(true)} />
+          ))}
+
+        {addOpen && <AddSheet onPick={pickAdd} onClose={() => setAddOpen(false)} />}
+        {listOpen && (
+          <ListSheet onClose={() => setListOpen(false)}>
+            <PlanList project={project} calc={calc} onSelect={pickFromList} onShowList={onShowList} />
+          </ListSheet>
+        )}
       </div>
       {wide && <aside className="plan-side">{inspector}</aside>}
     </div>
-  );
-}
-
-function SummaryBar({ calc, onShowList }: { calc: ProjectCalc; onShowList: () => void }) {
-  const s = calc.stats;
-  return (
-    <button className="plan-summary" onClick={onShowList}>
-      <span>
-        Ściany <strong>{fmtNum(s.wallAreaM2, 1)} m²</strong>
-        {s.liningAreaM2 > 0 && (
-          <>
-            {' '}
-            · okładziny <strong>{fmtNum(s.liningAreaM2, 1)} m²</strong>
-          </>
-        )}{' '}
-        · sufity <strong>{fmtNum(s.ceilingAreaM2, 1)} m²</strong>
-      </span>
-      <span className="plan-summary-cta">
-        Zakupy ({calc.total.length})
-        <svg viewBox="0 0 24 24" aria-hidden>
-          <path d="M9 6l6 6-6 6" />
-        </svg>
-      </span>
-    </button>
   );
 }
 
@@ -633,10 +630,8 @@ function Inspector({
   onShowList,
   wide,
   onSelect,
-  onResetHints,
 }: {
   onSelect: (s: Selection) => void;
-  onResetHints?: () => void;
   project: Project;
   calc: ProjectCalc;
   update: Props['update'];
@@ -733,34 +728,10 @@ function Inspector({
   }
 
   if (!wall && !ceiling && !attic) {
-    const s = calc.stats;
     return (
       <div className="inspector">
-        <h2 className="side-title">Projekt</h2>
-        <div className="insp-stats">
-          <div>
-            <span>Ściany</span>
-            <strong>{fmtNum(s.wallAreaM2, 1)} m²</strong>
-            <small>
-              {project.walls.length} szt. · {fmtNum(s.wallLengthM)} mb
-            </small>
-          </div>
-          <div>
-            <span>Sufity</span>
-            <strong>{fmtNum(s.ceilingAreaM2, 1)} m²</strong>
-            <small>{project.ceilings.length} szt.</small>
-          </div>
-          <div>
-            <span>Okładziny</span>
-            <strong>{fmtNum(s.liningAreaM2, 1)} m²</strong>
-            <small>na istniejących ścianach</small>
-          </div>
-        </div>
-        <p className="muted small">
-          Najpierw obrysuj istniejące ściany (np. puste mieszkanie) z oknami i drzwiami wejściowymi – nie są liczone w
-          materiałach, ale można na nie nałożyć okładzinę z płyt. Potem wybierz „Nowa zabudowa” i wstaw ściany g-k. Dotknij
-          elementu, żeby ustawić wysokość, system, płytę i otwory.
-        </p>
+        <h2 className="side-title">Na planie</h2>
+        <PlanList project={project} calc={calc} onSelect={onSelect} onShowList={onShowList} />
         <details className="insp-defaults">
           <summary>Ustawienia nowych ścian · {systemShort(project.settings.defaultWallSystem, project.settings.wallDefaults?.boardId)}</summary>
           <WallDefaultsEditor project={project} update={update} />
@@ -773,16 +744,6 @@ function Inspector({
             <kbd>Shift</kbd> + klik – kilka ścian · <kbd>Ctrl</kbd> + <kbd>A</kbd> wszystkie ściany · <kbd>Del</kbd> usuń · <kbd>Esc</kbd> przerwij · <kbd>F</kbd> cały plan · kółko myszy – powiększenie · prawy przycisk – menu (przeciągnięcie przesuwa plan)
           </li>
         </ul>
-        {onResetHints && (
-          <button className="btn ghost small" onClick={onResetHints}>
-            Pokaż znowu podpowiedzi narzędzi
-          </button>
-        )}
-        {!wide && (
-          <button className="btn" onClick={onShowList}>
-            Lista zakupów
-          </button>
-        )}
       </div>
     );
   }

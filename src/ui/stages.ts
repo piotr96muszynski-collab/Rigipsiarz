@@ -1,5 +1,5 @@
 /** Sekcje (widoki) projektu */
-export type Tab = 'plan' | 'list' | 'elements' | 'joints' | '3d' | 'drawings' | 'settings';
+export type Tab = 'plan' | 'list' | 'joints' | '3d' | 'drawings' | 'settings';
 
 /** Części projektu – główna nawigacja (dolny pasek na telefonie, górny na komputerze) */
 export type StageId = 'wymiary' | 'materialy' | 'montaz';
@@ -16,19 +16,16 @@ export interface Stage {
 }
 
 /**
- * Kolejność jak w robocie: plan (wymiary) → zakupy (materiały) → montaż. Każda część ma dwa widoki.
+ * Kolejność jak w robocie: plan (wymiary) → zakupy (materiały) → montaż. Część ma jeden albo dwa widoki.
  * Nazwy mówią, co się zobaczy po dotknięciu: plan, listę zakupów, rysunki montażowe.
- * Na komputerze lista ścian ma obok siebie listę zakupów, więc nazywa się szerzej.
  */
-export function stagesFor(wide: boolean): Stage[] {
+export function stagesFor(_wide = false): Stage[] {
   return [
     {
       id: 'wymiary',
       label: 'Plan',
-      views: [
-        { id: 'plan', label: 'Plan' },
-        { id: 'elements', label: wide ? 'Ściany, sufity i materiały' : 'Ściany i sufity' },
-      ],
+      // lista ścian i sufitów jest w wysuwanym panelu planu (telefon) i w kolumnie obok planu (komputer)
+      views: [{ id: 'plan', label: 'Plan' }],
     },
     {
       id: 'materialy',
