@@ -161,3 +161,15 @@ export function shareHeader(p: Project): string[] {
   attics.forEach((a, i) => rows.push(`Poddasze ${i + 1}: ${ceilingSystemById(a.systemId).name}`));
   return rows;
 }
+
+/** Dlaczego lista zakupów jest pusta – podpowiedź dla kogoś, kto narysował tylko mury */
+export function emptyListHint(p: Project): string {
+  const onlyMasonry =
+    p.walls.length > 0 &&
+    p.walls.every((w) => !isNewWall(w) && !(w.linings ?? []).length) &&
+    !p.ceilings.length &&
+    !(p.attics ?? []).length;
+  return onlyMasonry
+    ? 'Narysowane ściany to mur, który już stoi. Dodaj ścianę z płyt albo okładzinę.'
+    : 'Dodaj ścianę lub sufit, a materiały policzą się automatycznie.';
+}
