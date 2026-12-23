@@ -11,6 +11,7 @@ import {
   ACRYLIC_M_PER_TUBE,
   compoundFor,
   cornerTypeById,
+  edgeProductFor,
   resolveFinishing,
   tapeFor,
   type CornerType,
@@ -125,13 +126,14 @@ export function defaultTypeId(f: FinishingSettings, kind: JointKind, use: EdgeUs
 }
 
 /** Materiały wykończenia krawędzi wybranym typem */
-export function addEdgeFinish(req: Requirement, type: CornerType, lengths: number[], f: FinishingSettings, maker?: Maker) {
+export function addEdgeFinish(req: Requirement, type: CornerType, lengths: number[], f: FinishingSettings, maker: Maker | undefined = req.maker) {
   const total = lengths.reduce((a, b) => a + b, 0);
   if (total <= 0 || type.id === 'none') return;
-  if (type.product) {
-    if (type.measure === 'bar') for (const l of lengths) if (l > 0.01) (req.pieces[type.product] ??= []).push(l);
-    if (type.measure === 'meter') add(req.meters, type.product, total);
-    if (type.measure === 'tube') add(req.counts, type.product, total / ACRYLIC_M_PER_TUBE);
+  const product = edgeProductFor(type, maker);
+  if (product) {
+    if (type.measure === 'bar') for (const l of lengths) if (l > 0.01) (req.pieces[product] ??= []).push(l);
+    if (type.measure === 'meter') add(req.meters, product, total);
+    if (type.measure === 'tube') add(req.counts, product, total / ACRYLIC_M_PER_TUBE);
   }
   if (type.tapePerM) add(req.meters, tapeFor(f, maker).product, total * type.tapePerM);
   add(req.kg, compoundFor(f, maker).product, total * type.kgPerM);

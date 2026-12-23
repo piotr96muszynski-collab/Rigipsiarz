@@ -39,11 +39,12 @@ describe('połączenia ścian', () => {
     expect(j.req.kg.MASA).toBeCloseTo(2.6 * 0.5);
   });
 
-  it('kąt nietypowy: domyślnie No-Coat, ostrzeżenie dla narożnika 90°', () => {
+  it('kąt nietypowy: domyślnie taśma narożnikowa producenta (Rigips No-Coat), ostrzeżenie dla narożnika 90°', () => {
     const p = corner(135);
     const j = byId(p, 'n:n2');
     expect(j.outer!.odd).toBe(true);
-    expect(j.outer!.type.id).toBe('nocoat');
+    expect(j.outer!.type.id).toBe('maker-corner');
+    expect(j.req.meters.NOCOAT).toBeCloseTo(5.2); // krawędź zewnętrzna i kąt wewnętrzny
     expect(j.warnings).toHaveLength(0);
     p.jointFinish = { 'n:n2': { outer: 'alu-perf' } };
     expect(byId(p, 'n:n2').warnings.length).toBe(1);
@@ -249,6 +250,49 @@ describe('spoinowanie Q1 – masa i taśma z ustawień', () => {
     const req = makerWall('NG-SD-CW50-1', 'NG-GKB12.5');
     expect(req.kg.MASA_NORGIPS_START).toBeCloseTo(26 * 0.2);
     expect(req.meters.TASMA_NORGIPS_FIZ).toBeCloseTo(26 * 1.4);
+  });
+
+  /** Ściana producenta dochodząca do muru pod kątem 135° do drugiej – styki, kąty nietypowe */
+  const makerEdges = (systemId: string, boardId: string) => {
+    const p = corner(135);
+    for (const w of p.walls) Object.assign(w, { systemId, boardId });
+    const { total } = calculateProject(p);
+    const m = (pid: string) => total.filter((l) => l.pid === pid).reduce((s, l) => s + l.qty, 0);
+    return { m, pids: new Set(total.map((l) => l.pid)) };
+  };
+
+  it('styk z murem i kąty nietypowe wg producenta systemu – bez taśm Rigips w innych systemach', () => {
+    const cases: [string, string, string, string][] = [
+      ['KN-W111-CW100', 'KN-A13', 'TASMA_ROZDZ_KNAUF', 'TASMA_NAR_KNAUF'],
+      ['NG-SD-CW50-1', 'NG-GKB12.5', 'TASMA_ROZDZ_NORGIPS', 'TASMA_NAR_METAL'],
+      ['SN-W-A50-1', 'SN-EXP12.5', 'TASMA_ROZDZ_UNI', 'TASMA_COMFORT'],
+      ['W-CW75-1', 'RB12.5', 'TASMA_ROZDZ', 'NOCOAT'],
+    ];
+    for (const [sys, board, contact, odd] of cases) {
+      const { m, pids } = makerEdges(sys, board);
+      expect(m(contact), sys).toBeGreaterThan(0);
+      expect(m(odd), sys).toBeGreaterThan(0);
+      if (!sys.startsWith('W-')) {
+        for (const pid of pids) expect((pid ? PRODUCTS[pid] : undefined)?.name ?? '', `${sys} ${pid}`).not.toMatch(/Rigips (PRO|Habito|Vario)|Taśma spoinowa papierowa Rigips/);
+      }
+    }
+  });
+
+  it('taśmy producentów mają długości rolek z kart (Knauf Kurt 75 m, Trenn-Fix 50 m, Nida 75 m, Comfort 25 m, Norgips 66 m)', () => {
+    expect(PRODUCTS.TASMA_KURT.pack).toBe(75);
+    expect(PRODUCTS.TASMA_ROZDZ_KNAUF.pack).toBe(50);
+    expect(PRODUCTS.TASMA_NIDA.pack).toBe(75);
+    expect(PRODUCTS.TASMA_COMFORT.pack).toBe(25);
+    expect(PRODUCTS.TASMA_ROZDZ_NORGIPS.pack).toBe(66);
+  });
+
+  it('ręcznie wybrany No-Coat zostaje produktem Rigips także w systemie Knauf', () => {
+    const p = corner(135);
+    for (const w of p.walls) Object.assign(w, { systemId: 'KN-W111-CW100', boardId: 'KN-A13' });
+    p.settings.finishing = { externalOdd: 'nocoat', internalOdd: 'nocoat' };
+    const j = byId(p, 'n:n2');
+    expect(j.req.meters.NOCOAT).toBeCloseTo(5.2);
+    expect(j.req.meters.TASMA_NAR_KNAUF).toBeUndefined();
   });
 
   it('wybrana ręcznie masa obowiązuje także w systemie innego producenta', () => {

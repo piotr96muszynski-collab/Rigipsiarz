@@ -62,9 +62,10 @@ export const FINISHING_PRODUCTS: Record<string, Product> = {
   MASA_NIDA_MAX: { id: 'MASA_NIDA_MAX', name: 'Masa szpachlowa Siniat Nida Max', group: 'Wykończenie', unit: 'kg', pack: 20, packUnit: 'worek' },
   TASMA_SPOIN: { id: 'TASMA_SPOIN', name: 'Taśma spoinowa papierowa Rigips', group: 'Wykończenie', unit: 'mb', pack: 75, packUnit: 'rolka' },
   // Taśmy kompozytowe Tuff-Tape (Center-Flex): rolki 10 / 20 / 30 mb wersji czerwonej, 20 mb pozostałych
-  // Długość rolki taśm Knauf i Siniat nie jest podana na stronach producentów – lista zakupów w mb
-  TASMA_KURT: { id: 'TASMA_KURT', name: 'Taśma do spoinowania Knauf Kurt', group: 'Wykończenie', unit: 'mb' },
-  TASMA_NIDA: { id: 'TASMA_NIDA', name: 'Taśma zbrojąca Siniat Nida', group: 'Wykończenie', unit: 'mb' },
+  // Knauf Kurt: karta K442a (05.2024) – papier 50 mm, rolki 25 i 75 m
+  TASMA_KURT: { id: 'TASMA_KURT', name: 'Taśma papierowa Knauf Kurt 50 mm', group: 'Wykończenie', unit: 'mb', pack: 75, packUnit: 'rolka' },
+  // Siniat: broszura „Gipsy” (02.2024) – taśma papierowa Nida perforowana 50 mm, rolka 75 m
+  TASMA_NIDA: { id: 'TASMA_NIDA', name: 'Taśma papierowa Siniat Nida 50 mm', group: 'Wykończenie', unit: 'mb', pack: 75, packUnit: 'rolka' },
   TASMA_NORGIPS_FIZ: {
     id: 'TASMA_NORGIPS_FIZ',
     name: 'Taśma fizelinowa Norgips 52 mm',
@@ -138,6 +139,51 @@ export const FINISHING_PRODUCTS: Record<string, Product> = {
     unit: 'mb',
     pack: 50,
     packUnit: 'rolka',
+  },
+  // Taśmy do połączeń ślizgowych innych producentów (styk z murem i stropem)
+  TASMA_ROZDZ_KNAUF: {
+    id: 'TASMA_ROZDZ_KNAUF',
+    name: 'Taśma przekładkowa Knauf Trenn-Fix 65 mm (styk z murem i stropem)',
+    group: 'Wykończenie',
+    unit: 'mb',
+    pack: 50,
+    packUnit: 'rolka',
+  },
+  TASMA_ROZDZ_NORGIPS: {
+    id: 'TASMA_ROZDZ_NORGIPS',
+    name: 'Taśma samoprzylepna Norgips do spoin ślizgowych 50 mm (styk z murem i stropem)',
+    group: 'Wykończenie',
+    unit: 'mb',
+    pack: 66,
+    packUnit: 'rolka',
+  },
+  // Siniat nie ma w ofercie taśmy rozdzielającej – zwykła taśma samoprzylepna do spoin ślizgowych
+  TASMA_ROZDZ_UNI: {
+    id: 'TASMA_ROZDZ_UNI',
+    name: 'Taśma samoprzylepna do spoin ślizgowych 50 mm (styk z murem i stropem)',
+    group: 'Wykończenie',
+    unit: 'mb',
+  },
+  // Taśmy narożnikowe do kątów dowolnych innych producentów
+  TASMA_NAR_KNAUF: {
+    id: 'TASMA_NAR_KNAUF',
+    name: 'Taśma narożnikowa Knauf z wkładką metalową ocynkowaną',
+    group: 'Wykończenie',
+    unit: 'mb',
+  },
+  TASMA_COMFORT: {
+    id: 'TASMA_COMFORT',
+    name: 'Taśma narożnikowa Siniat Comfort (kąty dowolne)',
+    group: 'Wykończenie',
+    unit: 'mb',
+    pack: 25,
+    packUnit: 'rolka',
+  },
+  TASMA_NAR_METAL: {
+    id: 'TASMA_NAR_METAL',
+    name: 'Taśma narożnikowa papierowa z wkładką metalową',
+    group: 'Wykończenie',
+    unit: 'mb',
   },
   AKRYL: { id: 'AKRYL', name: 'Akryl szpachlowy do spoin, 310 ml', group: 'Wykończenie', unit: 'szt.' },
 };
@@ -331,7 +377,7 @@ export const TAPES: JointTape[] = [
     maker: 'knauf',
     product: 'TASMA_KURT',
     name: 'Taśma Knauf Kurt',
-    info: 'Taśma zbrojąca do spoinowania z masą Uniflott (karta K4604): krawędzie AK, cięte i mieszane. Długości rolki nie podano – ilość w mb.',
+    info: 'Papierowa taśma zbrojąca 50 mm z przegięciem do kątów wewnętrznych (karta K442a, 05.2024), rolki 25 i 75 m. Z masą Uniflott na krawędzie AK, cięte i mieszane, z G-K Start na wszystkie spoiny.',
   },
   {
     id: 'norgips-fleece',
@@ -344,8 +390,8 @@ export const TAPES: JointTape[] = [
     id: 'nida',
     maker: 'siniat',
     product: 'TASMA_NIDA',
-    name: 'Taśma zbrojąca Siniat Nida',
-    info: 'Taśma zbrojąca do systemu Nida Start + Finish (ok. 1,2 m na 1 m² płyty wg instrukcji Siniat). Długości rolki nie podano – ilość w mb.',
+    name: 'Taśma papierowa Siniat Nida',
+    info: 'Perforowana taśma papierowa 50 mm, rolka 75 m (broszura Siniat „Gipsy”, 02.2024) – do systemu Nida Start + Finish, ok. 1,2 m na 1 m² płyty wg instrukcji Siniat. Siniat ma też taśmę z włókna szklanego Nida 50 mm × 25 m.',
   },
   {
     id: 'tuff',
@@ -397,6 +443,8 @@ export interface CornerType {
   kgPerM: number;
   /** Nadaje się do kątów innych niż 90° */
   anyAngle?: boolean;
+  /** Produkt zamieniany na odpowiednik producenta systemu (MAKER_EDGE_PRODUCT) */
+  byMaker?: boolean;
   info: string;
 }
 
@@ -441,6 +489,17 @@ export const CORNER_TYPES: CornerType[] = [
     kgPerM: 0.3,
     anyAngle: true,
     info: 'Systemowa taśma narożnikowa Rigips z rdzeniem kopolimerowym – zamiast narożnika aluminiowego na krawędziach narażonych na uderzenia i zamiast taśmy w kątach wewnętrznych; dowolny kąt (skosy, kąty rozwarte). Zatapiana w masie, np. Rifino Top.',
+  },
+  {
+    id: 'maker-corner',
+    name: 'Taśma narożnikowa producenta systemu',
+    uses: ['external', 'internal'],
+    product: 'NOCOAT',
+    measure: 'meter',
+    kgPerM: 0.3,
+    anyAngle: true,
+    byMaker: true,
+    info: 'Taśma narożnikowa do kątów dowolnych od producenta systemu: Rigips Habito No-Coat, Knauf z wkładką metalową, Siniat Comfort; przy Norgips taśma papierowa z wkładką metalową.',
   },
   {
     id: 'tuff-medium',
@@ -501,12 +560,13 @@ export const CORNER_TYPES: CornerType[] = [
   },
   {
     id: 'separating',
-    name: 'Taśma Rigips PRO do połączeń ślizgowych + masa',
+    name: 'Taśma do połączeń ślizgowych + masa',
     uses: ['contact', 'internal'],
     product: 'TASMA_ROZDZ',
     measure: 'meter',
     kgPerM: 0.1,
-    info: 'Detal Rigips przy murze i stropie: taśma oddziela masę od muru, nadmiar odcina się po związaniu – styk może pracować bez rys na płycie.',
+    byMaker: true,
+    info: 'Taśma producenta systemu (Rigips PRO, Knauf Trenn-Fix, Norgips; Siniat nie ma własnej) oddziela masę od muru lub stropu, nadmiar odcina się po związaniu – styk może pracować bez rys na płycie.',
   },
   {
     id: 'elastic-tape',
@@ -537,6 +597,23 @@ export const CORNER_TYPES: CornerType[] = [
     info: 'Krawędź pominięta w wyliczeniach (np. zakryta okładziną).',
   },
 ];
+
+/**
+ * Odpowiedniki produktów wykończenia krawędzi u producentów (typy z `byMaker`).
+ * Źródła: Knauf Trenn-Fix 65 mm × 50 m i taśma narożnikowa z wkładką metalową (knauf.com/pl-PL);
+ * Norgips taśma samoprzylepna do spoin ślizgowych 50 mm × 66 m; Siniat taśma Comfort 25 mb
+ * (karta techniczna, media.siniat.pl). Siniat nie ma taśmy rozdzielającej, a Norgips taśmy
+ * narożnikowej – wtedy produkt bez marki. Brak wpisu = produkt Rigips z typu (także ATLAS).
+ */
+export const MAKER_EDGE_PRODUCT: Partial<Record<Maker, Record<string, string>>> = {
+  knauf: { TASMA_ROZDZ: 'TASMA_ROZDZ_KNAUF', NOCOAT: 'TASMA_NAR_KNAUF' },
+  norgips: { TASMA_ROZDZ: 'TASMA_ROZDZ_NORGIPS', NOCOAT: 'TASMA_NAR_METAL' },
+  siniat: { TASMA_ROZDZ: 'TASMA_ROZDZ_UNI', NOCOAT: 'TASMA_COMFORT' },
+};
+
+/** Produkt wykończenia krawędzi dla producenta systemu */
+export const edgeProductFor = (type: Pick<CornerType, 'product' | 'byMaker'>, maker?: Maker): string | undefined =>
+  type.product && type.byMaker && maker ? (MAKER_EDGE_PRODUCT[maker]?.[type.product] ?? type.product) : type.product;
 
 export const cornerTypeById = (id: string | undefined): CornerType | undefined => CORNER_TYPES.find((c) => c.id === id);
 
@@ -572,9 +649,9 @@ export const DEFAULT_FINISHING: FinishingSettings = {
   compound: AUTO,
   tape: AUTO,
   external: 'alu-perf',
-  externalOdd: 'nocoat',
+  externalOdd: 'maker-corner',
   internal: 'paper-tape',
-  internalOdd: 'nocoat',
+  internalOdd: 'maker-corner',
   opening: 'alu-perf',
   door: 'none',
   masonry: 'separating',

@@ -83,6 +83,15 @@ describe('zestawienie poddasza z narożnikami i koszami', () => {
   });
 });
 
+describe('wykończenie poddasza wg producenta systemu', () => {
+  it('poddasze Knauf: taśma narożnikowa Knauf na narożnikach dachu, nie Rigips No-Coat', () => {
+    const sys = allCeilingSystems().find((s) => s.attic && s.maker === 'knauf')!;
+    const r = atticRequirement(createAttic({ ...base, systemId: sys.id, ends: ['hip', 'hip'] }));
+    expect(r.req.meters.TASMA_NAR_KNAUF).toBeGreaterThan(0);
+    expect(r.req.meters.NOCOAT).toBeUndefined();
+  });
+});
+
 describe('ruszt krzyżowy przy narożnikach i koszach', () => {
   const sys = allCeilingSystems().find((s) => s.atticFrame?.carrier?.cross)!;
   const carrier = sys.atticFrame!.carrier!;
