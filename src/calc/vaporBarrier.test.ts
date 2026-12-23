@@ -101,7 +101,7 @@ describe('paroizolacja – przekroje i 3D', () => {
     const { DrawingsPanel } = await import('../ui/DrawingsPanel');
     const { buildModel3D } = await import('../view3d/model3d');
     const attic = withCeiling('S-PODD-1');
-    const html = (p: Project) => renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    const html = (p: Project) => renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p), printAll: true }));
     expect(html(attic)).toContain('folia paroizolacyjna');
     expect(html(withCeiling('S-CD-2P-1'))).not.toContain('folia paroizolacyjna');
     expect(buildModel3D(attic, calculateProject(attic)).parts.some((x) => x.mat === 'vapor')).toBe(true);
@@ -123,7 +123,7 @@ describe('paroizolacja – przekroje i 3D', () => {
     w.linings = [{ ...createLining(1, 'O-CD-1'), insulation: true, vaporBarrier: true }];
     p.walls = [w];
     const calc = calculateProject(p);
-    expect(renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc }))).toContain('folia paroizolacyjna');
+    expect(renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc, printAll: true }))).toContain('folia paroizolacyjna');
     expect(buildModel3D(p, calc).parts.some((x) => x.mat === 'vapor')).toBe(true);
   });
 });
