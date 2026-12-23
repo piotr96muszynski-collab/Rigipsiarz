@@ -20,6 +20,12 @@ describe('etapy pracy w nawigacji projektu', () => {
     expect(stageOf('3d')).toBe('montaz');
   });
 
+  it('dolny pasek ma trzy części nazwane po tym, co pokazują', () => {
+    for (const wide of [false, true]) {
+      expect(stagesFor(wide).map((s) => s.label)).toEqual(['Plan', 'Zakupy', 'Montaż']);
+    }
+  });
+
   it('etap otwiera ostatnio oglądany widok, a za pierwszym razem pierwszy', () => {
     expect(viewForStage('materialy', {})).toBe('list');
     expect(viewForStage('materialy', { materialy: 'joints' })).toBe('joints');

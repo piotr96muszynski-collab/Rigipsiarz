@@ -24,6 +24,7 @@ import { ShoppingList } from './ShoppingList';
 import { WoolSettings } from './WoolField';
 import { UpdatePrompt } from './UpdatePrompt';
 import { AppVersion } from './AppVersion';
+import { ThemeField } from './ThemeField';
 import { useBack, useExitHint } from './back';
 import { useImmersive } from './fullscreen';
 import { useHistory } from './useHistory';
@@ -271,7 +272,7 @@ function Home({
           </button>
           <button className="tile" onClick={onOpenCatalog}>
             <strong>Katalog systemów</strong>
-            <span>Ściany i sufity Rigips, Norgips i ATLAS M-System 3G, zużycie na m², systemy własne</span>
+            <span>Ściany, sufity i poddasza: Rigips, Knauf, Norgips, Siniat i ATLAS M-System 3G. Zużycie na m², systemy własne</span>
           </button>
           <PomiarImportTile onOpen={onOpen} />
         </div>
@@ -301,6 +302,7 @@ function Home({
           hint={APP_BOARD_HINT}
         />
         <ProfileLengthsField value={appProfileLen} onChange={setAppProfileLen} />
+        <ThemeField />
       </section>
 
       <p className="home-foot small">
@@ -440,7 +442,7 @@ function ProjectView({
               <path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          <button className="icon-btn" onClick={redo} disabled={!canRedo} aria-label="Ponów">
+          <button className="icon-btn redo-btn" onClick={redo} disabled={!canRedo} aria-label="Ponów">
             <svg viewBox="0 0 24 24" aria-hidden>
               <path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
@@ -558,6 +560,8 @@ function ProjectView({
             <BoardLengthField label="Domyślnie w aplikacji" value={appBoardLen} onChange={(v) => setAppBoardLen(v ?? 'auto')} hint={APP_BOARD_HINT} />
             <hr />
             <ProfileLengthsField label="Długość profili – domyślnie w aplikacji" value={appProfileLen} onChange={setAppProfileLen} />
+            <hr />
+            <ThemeField />
             <hr />
             <WoolSettings
               wool={project.settings.wool}
