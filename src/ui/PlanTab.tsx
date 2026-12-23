@@ -17,6 +17,7 @@ import { LengthSheet } from './LengthSheet';
 import { fmtMeters } from './useLaser';
 import { fmtCm, fmtNum } from './wallStyle';
 import { ONE_SHOT, planStatus, type Layer } from './planStatus';
+import { ShopSummary } from './ShopSummary';
 import { AddSheet, ListBar, ListSheet, PlanList, type AddChoice } from './PlanAdd';
 import './plan.css';
 
@@ -599,7 +600,12 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
           </ListSheet>
         )}
       </div>
-      {wide && <aside className="plan-side">{inspector}</aside>}
+      {wide && (
+        <aside className="plan-side">
+          {inspector}
+          {!multi && <ShopSummary project={project} calc={calc} onOpen={onShowList} />}
+        </aside>
+      )}
     </div>
   );
 }
@@ -736,14 +742,17 @@ function Inspector({
           <summary>Ustawienia nowych ścian · {systemShort(project.settings.defaultWallSystem, project.settings.wallDefaults?.boardId)}</summary>
           <WallDefaultsEditor project={project} update={update} />
         </details>
-        <ul className="shortcuts muted small">
+        <details className="shortcuts-box">
+          <summary>Skróty klawiszowe</summary>
+          <ul className="shortcuts muted small">
           <li>
             <kbd>W</kbd> ściana · <kbd>R</kbd> pokój · <kbd>D</kbd> drzwi · <kbd>O</kbd> okno · <kbd>S</kbd> sufit · <kbd>V</kbd> wybierz
           </li>
           <li>
             <kbd>Shift</kbd> + klik – kilka ścian · <kbd>Ctrl</kbd> + <kbd>A</kbd> wszystkie ściany · <kbd>Del</kbd> usuń · <kbd>Esc</kbd> przerwij · <kbd>F</kbd> cały plan · kółko myszy – powiększenie · prawy przycisk – menu (przeciągnięcie przesuwa plan)
           </li>
-        </ul>
+          </ul>
+        </details>
       </div>
     );
   }

@@ -1,0 +1,109 @@
+/* Ustawienia jako lista wartości (część 7 nowego interfejsu) */
+.settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  width: 100%;
+  max-width: 640px;
+}
+.set-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.set-group > h2 {
+  margin: 0;
+  padding: 0 4px;
+  font-family: var(--font-cond);
+  font-size: 1.35rem;
+  font-weight: 600;
+}
+.set-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow: hidden;
+}
+.set-item + .set-item {
+  border-top: 1px solid var(--border);
+}
+.set-row {
+  width: 100%;
+  min-height: 58px;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px 6px 16px;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 500;
+  text-align: left;
+  text-decoration: none;
+  cursor: pointer;
+}
+.set-row:hover {
+  background: var(--surface-2);
+}
+.set-label {
+  flex: 1;
+  min-width: 0;
+}
+.set-value {
+  flex: none;
+  max-width: 55%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-cond);
+  font-size: 1.3rem;
+  font-weight: 600;
+}
+.set-row .ico {
+  flex: none;
+  color: var(--muted);
+  transition: transform 0.15s;
+}
+.set-item.open .set-row .ico {
+  transform: rotate(90deg);
+}
+.set-item.open .set-row {
+  background: var(--surface-2);
+}
+.set-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 16px 16px;
+  border-top: 1px solid var(--border);
+}
+.set-body > .field,
+.set-body .wool-settings {
+  margin: 0;
+}
+/* nagłówek i długi opis wełny są w wierszu – zostaje sam wybór */
+.set-body .wool-settings > h3 {
+  display: none;
+}
+.set-body .app-version {
+  margin: 0;
+}
+.set-delete {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  border: 2px solid var(--danger);
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--danger);
+  font: inherit;
+  font-size: 1rem;
+  font-weight: 600;
+  cursor: pointer;
+}

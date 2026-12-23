@@ -1,8 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { calculateProject } from '../calc/materials';
 import { appBoardLength, isBoardLengthPref, setAppBoardLength, setProjectBoardLength, setProjectBoardLengths, type BoardLengthPref } from '../calc/boardLength';
-import { BoardLengthField } from './BoardLengthField';
-import { ProfileLengthsField } from './ProfileLengthsField';
 import { appProfileLengths, setAppProfileLengths, setProjectProfileLengths, type AppProfileLengths } from '../calc/profileLength';
 import { PRODUCT_ALIASES, customSystems, setCustomSystems, type CustomCatalog } from '../catalog/rigips';
 import { duplicateProject } from '../model/factory';
@@ -15,26 +13,23 @@ import { FinishingPanel } from './FinishingPanel';
 import { PlanTab } from './PlanTab';
 import { UndoToast } from './ProjectList';
 import { LaserButton } from './LaserButton';
-import { BACK_ICON, NavIcon, SETTINGS_ICON, StageBar, ViewSwitch } from './StageNav';
+import { BACK_ICON, NavIcon, SETTINGS_ICON, StageBar, StageRail, ViewSwitch } from './StageNav';
 import { SUBVIEWS, stageOf, stagesFor, viewForStage, type StageId, type Tab } from './stages';
 import { LaserDiagnostics } from './LaserDiagnostics';
-import { APP_BOARD_HINT, Home } from './Home';
+import { Home } from './Home';
+import { loadResume, saveResume } from './resume';
+import './desktop.css';
+import { AppSettingsGroup, DeleteProjectButton, ProjectSettingsGroup, useOpenRow } from './Settings';
 import { ShoppingList } from './ShoppingList';
-import { WoolSettings } from './WoolField';
 import { UpdatePrompt } from './UpdatePrompt';
-import { AppVersion } from './AppVersion';
-import { ThemeField } from './ThemeField';
 import { useBack, useExitHint } from './back';
 import { useImmersive } from './fullscreen';
 import { useHistory } from './useHistory';
 import { withLiningBacking } from '../model/backing';
 import { fmtNum } from './wallStyle';
-import { DimInput } from './DimInput';
 import { SaveFileSheet } from './ProjectFile';
 import { backupFile, mergeCustomSystems, mergePrices, projectFile, type ProjectFile } from '../storage/projectFile';
 import { BUILD_INFO, versionLabel } from '../app/version';
-import { maxCeilingHeight } from '../calc/ceilingLevels';
-import { ceilingSystemById } from '../catalog/rigips';
 
 // three.js ładujemy dopiero przy otwarciu widoku 3D (mniejszy start aplikacji; offline działa z pamięci podręcznej)
 const View3D = lazy(() => import('../view3d/View3D'));
@@ -173,6 +168,19 @@ export function App() {
 
   const current = projects?.find((p) => p.id === openId);
 
+  // po odświeżeniu (albo uśpieniu karty przez telefon) wracamy do otwartego projektu
+  const resumed = useRef(false);
+  useEffect(() => {
+    if (resumed.current || !projects) return;
+    resumed.current = true;
+    const r = loadResume();
+    if (r && projects.some((p) => p.id === r.id)) setOpenId(r.id);
+    else saveResume(null);
+  }, [projects]);
+  useEffect(() => {
+    if (resumed.current && !openId) saveResume(null);
+  }, [openId]);
+
   // przycisk Wstecz: najpierw zamyka katalog, potem diagnostykę dalmierza
   useBack(hash === '#dalmierz', () => {
     history.replaceState(history.state, '', location.pathname + location.search);
@@ -275,7 +283,11 @@ function ProjectView({
 }) {
   const { project, update, commit, undo, redo, canUndo, canRedo } = useHistory(initial, withLiningBacking);
   const [startTab] = useState<Tab>(initial.walls.length + initial.ceilings.length + (initial.attics?.length ?? 0) ? 'list' : 'plan');
-  const [tab, setTab] = useState<Tab>(startTab);
+  const [tab, setTab] = useState<Tab>(() => {
+    const r = loadResume();
+    return r?.id === initial.id && r.tab ? r.tab : startTab;
+  });
+  useEffect(() => saveResume({ id: initial.id, tab }), [initial.id, tab]);
   // catalogVersion: przelicz po zmianie systemów własnych
   // długość płyt tego projektu – wyliczenia, rysunki i 3D biorą ją z modułu boardLength
   setProjectBoardLength(project.settings.boardLength);
@@ -360,7 +372,8 @@ function ProjectView({
   const fullscreen = { on: immersive, toggle: imm.toggle, undo, redo, canUndo, canRedo };
 
   return (
-    <div className={`project ${activeTab === 'plan' ? 'on-plan' : ''} ${immersive ? 'immersive' : ''}`}>
+    <div className={`project ${activeTab === 'plan' ? 'on-plan' : ''} ${immersive ? 'immersive' : ''} ${wide ? 'has-rail' : ''}`}>
+      {wide && <StageRail stages={stages} active={stage} onSelect={goStage} settingsOn={tab === 'settings'} onSettings={toggleSettings} />}
       <header className="topbar">
         <button className="icon-btn back-btn" onClick={onClose} aria-label="Wszystkie projekty">
           <NavIcon d={BACK_ICON} />
@@ -371,7 +384,6 @@ function ProjectView({
           onChange={(e) => update((d) => void (d.name = e.target.value))}
           aria-label="Nazwa projektu"
         />
-        {wide && <StageBar stages={stages} active={stage} onSelect={goStage} className="in-topbar" />}
         <div className="topbar-actions">
           <LaserButton />
           <button className="icon-btn" onClick={undo} disabled={!canUndo} aria-label="Cofnij">
@@ -384,14 +396,16 @@ function ProjectView({
               <path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
             </svg>
           </button>
-          <button
-            className={`icon-btn ${tab === 'settings' ? 'on' : ''}`}
-            onClick={toggleSettings}
-            aria-label="Ustawienia projektu"
-            aria-pressed={tab === 'settings'}
-          >
-            <NavIcon d={SETTINGS_ICON} />
-          </button>
+          {!wide && (
+            <button
+              className={`icon-btn ${tab === 'settings' ? 'on' : ''}`}
+              onClick={toggleSettings}
+              aria-label="Ustawienia projektu"
+              aria-pressed={tab === 'settings'}
+            >
+              <NavIcon d={SETTINGS_ICON} />
+            </button>
+          )}
         </div>
       </header>
 
@@ -405,9 +419,7 @@ function ProjectView({
         </div>
       ) : views ? (
         views.length > 1 && <ViewSwitch views={views} active={tab} onSelect={go} />
-      ) : (
-        <h2 className="view-title">Ustawienia projektu</h2>
-      )}
+      ) : null}
 
       {tab === 'list' && (
       <div className="stats">
@@ -471,78 +483,17 @@ function ProjectView({
         {activeTab === 'joints' && <FinishingPanel project={project} calc={calc} update={update} />}
         {tab === 'drawings' && <DrawingsPanel project={project} calc={calc} />}
         {activeTab === 'settings' && (
-          <div className="card settings">
-            <label className="check">
-              <input
-                type="checkbox"
-                checked={project.settings.wasteEnabled}
-                onChange={(e) => update((d) => void (d.settings.wasteEnabled = e.target.checked))}
-              />
-              Doliczaj zapas na docinki i odpady
-            </label>
-            <div className="field narrow">
-              <label htmlFor="waste">Zapas</label>
-              <div className="input-unit">
-                <input
-                  id="waste"
-                  type="number"
-                  min={0}
-                  max={50}
-                  value={project.settings.waste}
-                  disabled={!project.settings.wasteEnabled}
-                  onChange={(e) => update((d) => void (d.settings.waste = Math.max(0, Math.min(50, Number(e.target.value) || 0))))}
-                />
-                <span className="unit">%</span>
-              </div>
-              <small className="hint">Dotyczy płyt, wkrętów, taśm, masy i wełny. Profile liczone są z rozkroju.</small>
-            </div>
-            <hr />
-            <ProjectHeights project={project} update={update} />
-            <hr />
-            <BoardLengthField
-              label="Długość płyt w tym projekcie"
-              value={project.settings.boardLength}
-              inherit={appBoardLen}
-              hint="Długość każdej płyty możesz też zmienić osobno na liście zakupów („Kupuję po”)."
-              onChange={(v) =>
-                update((d) => {
-                  if (v === undefined) delete d.settings.boardLength;
-                  else d.settings.boardLength = v;
-                })
-              }
-            />
-            <BoardLengthField label="Domyślnie w aplikacji" value={appBoardLen} onChange={(v) => setAppBoardLen(v ?? 'auto')} hint={APP_BOARD_HINT} />
-            <hr />
-            <ProfileLengthsField label="Długość profili – domyślnie w aplikacji" value={appProfileLen} onChange={setAppProfileLen} />
-            <hr />
-            <ThemeField />
-            <hr />
-            <WoolSettings
-              wool={project.settings.wool}
-              onChange={(t, choice) =>
-                update((d) => {
-                  const next = { ...(d.settings.wool ?? {}) };
-                  if (choice) next[String(t)] = choice;
-                  else delete next[String(t)];
-                  d.settings.wool = next;
-                })
-              }
-            />
-            <hr />
-            <button className="btn" onClick={onOpenCatalog}>
-              Katalog systemów i systemy własne
-            </button>
-            <hr />
-            <button className="btn" onClick={() => onSaveFile(project)}>
-              Zapisz projekt do pliku / wyślij
-            </button>
-            <hr />
-            <button className="btn danger" onClick={onDelete}>
-              Usuń projekt
-            </button>
-            <hr />
-            <AppVersion />
-          </div>
+          <ProjectSettings
+            project={project}
+            update={update}
+            appBoardLen={appBoardLen}
+            setAppBoardLen={setAppBoardLen}
+            appProfileLen={appProfileLen}
+            setAppProfileLen={setAppProfileLen}
+            onOpenCatalog={onOpenCatalog}
+            onSaveFile={() => onSaveFile(project)}
+            onDelete={onDelete}
+          />
         )}
       </div>
 
@@ -551,27 +502,31 @@ function ProjectView({
   );
 }
 
-/** Wysokość do stropu (nowe ściany i strop nad nowymi sufitami) i wysokość nowych sufitów podwieszanych */
-function ProjectHeights({ project, update }: { project: Project; update: (fn: (d: Project) => void) => void }) {
-  const st = project.settings;
-  const sys = ceilingSystemById(st.defaultCeilingSystem);
-  const top = maxCeilingHeight(st.defaultHeight, sys, sys.defaultBoard);
+/** Ustawienia projektu i aplikacji jako lista wartości; naraz otwarty jeden wiersz */
+function ProjectSettings(props: {
+  project: Project;
+  update: (fn: (d: Project) => void) => void;
+  appBoardLen: BoardLengthPref;
+  setAppBoardLen: (v: BoardLengthPref) => void;
+  appProfileLen: AppProfileLengths;
+  setAppProfileLen: (v: AppProfileLengths) => void;
+  onOpenCatalog: () => void;
+  onSaveFile: () => void;
+  onDelete: () => void;
+}) {
+  const ctx = useOpenRow();
   return (
-    <div className="field">
-      <div className="grid-2">
-        <DimInput label="Strop (wysokość ścian)" unit="m" value={st.defaultHeight} min={100} max={1000} onChange={(v) => update((d) => void (d.settings.defaultHeight = v))} />
-        <DimInput
-          label="Sufit podwieszany"
-          unit="m"
-          value={Math.min(st.ceilingHeight ?? top, top)}
-          min={50}
-          max={top}
-          onChange={(v) => update((d) => void (d.settings.ceilingHeight = v))}
-        />
-      </div>
-      <small className="hint">
-        Dotyczy nowych ścian i sufitów. Ściany dochodzą do stropu, sufit wisi pod nim, a profil UD kotwi się do ścian na poziomie sufitu. Narysowane sufity zmienisz w ich ustawieniach.
-      </small>
+    <div className="settings-page">
+      <ProjectSettingsGroup project={props.project} update={props.update} appBoardLen={props.appBoardLen} onSaveFile={props.onSaveFile} ctx={ctx} />
+      <AppSettingsGroup
+        appBoardLen={props.appBoardLen}
+        setAppBoardLen={props.setAppBoardLen}
+        appProfileLen={props.appProfileLen}
+        setAppProfileLen={props.setAppProfileLen}
+        onOpenCatalog={props.onOpenCatalog}
+        ctx={ctx}
+      />
+      <DeleteProjectButton onDelete={props.onDelete} />
     </div>
   );
 }

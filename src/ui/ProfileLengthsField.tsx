@@ -1,3 +1,4 @@
+import { LENGTH_HINT } from './settingsSummary';
 import { PROFILE_FAMILIES, profileLengthChoices, profileLengthLabel, type AppProfileLengths, type ProfileLengthPref } from '../calc/profileLength';
 
 /**
@@ -44,10 +45,7 @@ export function ProfileLengthsField({
           </div>
         );
       })}
-      <small className="hint">
-        Auto – najkrótsza pasująca długość z katalogu. Wybrana długość: rozkrój, przedłużenia (CW na zakład, CD łącznikiem wzdłużnym) i ścinki
-        liczone z tej długości. W projekcie możesz zmienić długość każdego profilu na liście zakupów.
-      </small>
+      <small className="hint">{LENGTH_HINT} Każdy profil możesz też zmienić na liście zakupów.</small>
     </div>
   );
 }
