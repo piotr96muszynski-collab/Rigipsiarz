@@ -54,6 +54,19 @@ describe('quickWallPick', () => {
     expect(thicknessCm(quickWallPick('partition', 'plain', 'rigips', 270)!)).toBe(10);
   });
 
+  it('zwykła płyta nie zamienia się po cichu w cementową ani specjalną, gdy jest system na zwykłej', () => {
+    // Knauf, okładzina 3,5–4 m: wcześniej wychodziła przedścianka z płyt cementowych (Aquapanel)
+    for (const h of [350, 400]) {
+      const p = quickWallPick('lining', 'plain', 'knauf', h)!;
+      expect(boardById(p.boardId).kind).not.toBe('cement');
+    }
+    // Rigips, bardzo wysoka ściana: jeśli coś jest w katalogu, to nie na Glasroc X Ocean, gdy pasuje zwykła płyta
+    const tall = quickWallPick('partition', 'plain', 'rigips', 600)!;
+    expect(boardById(tall.boardId).screws).toBeUndefined();
+    // gdy producent ma do łazienki tylko płytę cementową, zostaje ona jako jedyna możliwość
+    expect(boardById(quickWallPick('cd', 'humid', 'knauf', 270)!.boardId).kind).toBe('cement');
+  });
+
   it('brak systemu u producenta = undefined', () => {
     expect(quickWallPick('partition', 'plain', 'rigips', 270, [])).toBeUndefined();
   });

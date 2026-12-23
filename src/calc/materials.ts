@@ -1066,6 +1066,9 @@ function cutWith(pieces: number[], stocks: number[], overlap: number, joinStock:
   return { bars: bars.map(({ stock, pieces }) => ({ stock, pieces })), joins };
 }
 
+/** Najdłuższa sztuka, z której Auto tnie krótkie elementy, m – dłuższe tylko pod element, który tego wymaga */
+const MAX_HANDY_STOCK = 4;
+
 export interface CutOptions {
   /**
    * Przedłużenia zawsze z najdłuższej sztuki – gdy miejsca łączników są liczone osobno
@@ -1087,7 +1090,10 @@ export interface CutOptions {
 export function cutPieces(pieces: number[], stocks: number[], overlap = 0, opts: CutOptions = {}): CutResult {
   const uniq = [...new Set(stocks)];
   const max = Math.max(...uniq);
-  const joinStocks = opts.fixedJoins ? [max] : uniq;
+  // Słupki łączone na zakład (CW) zawsze z najdłuższej sztuki: zakład wypada wtedy blisko stropu lub posadzki,
+  // a nie w połowie wysokości, i na budowę jedzie jedna długość + dostawki. Krótsze sztuki sprawdzamy
+  // tylko tam, gdzie profil leży na podłożu i łączy się na styk (UW, UD).
+  const joinStocks = opts.fixedJoins || overlap > 0 ? [max] : uniq;
   const key = (r: CutResult) => {
     const metres = Math.round(r.bars.reduce((a, b) => a + b.stock, 0) * 100);
     return [metres, r.joins, new Set(r.bars.map((b) => b.stock)).size, r.bars.length];
@@ -1095,7 +1101,12 @@ export function cutPieces(pieces: number[], stocks: number[], overlap = 0, opts:
   let best: CutResult | undefined;
   let bestKey: number[] = [];
   // kolejność prób: najpierw dotychczasowy wariant (najdłuższa na przedłużenia, pierwsza długość na docinki) – wygrywa przy remisie
-  const defaults = [stocks[0], ...uniq.filter((s) => s !== stocks[0])];
+  // na docinki nie bierzemy sztuk dłuższych niż 4 m (UA do 6,8 m): dwa słupki 2,75 m to 2 × 3,0 m, a nie jedna
+  // sztuka 6,0 m, której nie ma w markecie i nie wejdzie do busa ani na klatkę
+  const handy = uniq.filter((s) => s <= MAX_HANDY_STOCK + 1e-9);
+  const pool = handy.length ? handy : uniq;
+  const first = pool.includes(stocks[0]) ? stocks[0] : pool[0];
+  const defaults = [first, ...pool.filter((s) => s !== first)];
   for (const j of [max, ...joinStocks.filter((s) => s !== max)])
     for (const d of defaults) {
       const r = cutWith(pieces, uniq, overlap, j, d);
@@ -1327,7 +1338,8 @@ export function liningRequirement(p: Project, w: Wall, l: Lining, m?: ContactMod
   // ATLAS: łączniki z tej samej siatki co rysunek i 3D – na zakresie okładziny z modelu styków
   const own = sys.frame === 'point-fix' ? liningContacts(p, w, l, m ?? buildContacts(p)) : undefined;
   const { req, info } = wallRequirement(p, synthetic, LINING_JUNCTIONS, sys, own);
-  if (!isLiningSystem(sys))
+  // okładzina wolnostojąca na CW (kategoria „okładzina”) też jest okładziną muru – stoi przed nim na własnych słupkach
+  if (!isLiningSystem(sys) && sys.category !== 'okładzina')
     info.warnings.push('Wybrany system nie jest okładziną – sprawdź, czy o to chodziło.');
   return { wallId: w.id, side: l.side, req, info };
 }

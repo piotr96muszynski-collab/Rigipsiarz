@@ -2,7 +2,7 @@
 // rodzaj płyty (zwykła, do łazienki, ogniowa) i producent, na którego materiałach pracuje użytkownik.
 // Konkretny system i jego odmianę wybiera dobór po wymaganiach (recommend.ts) – wyłącznie z kart producentów.
 
-import { allCeilingSystems, allWallSystems, type CeilingSystem, type Maker, type WallFrame, type WallSystem } from '../catalog/rigips';
+import { allCeilingSystems, allWallSystems, boardById, type CeilingSystem, type Maker, type WallFrame, type WallSystem } from '../catalog/rigips';
 import { recommendCeilings, recommendWalls, type CeilingPick, type FireNeed, type Room, type WallPick, type WallPurpose } from './recommend';
 
 /** Producent materiałów; 'any' = „nie wiem” – pokazujemy systemy Rigips (najczęstsze w sklepach) */
@@ -38,6 +38,11 @@ export const WALL_KINDS: { id: WallKind; label: string; use: string; purpose: Wa
 /** Systemy „zwykłe”: bez osłon RTG, profili UA/UU, akustycznych, łączników LS i systemów własnych */
 const plainWall = (s: WallSystem) => !s.custom && !s.sideB?.length && !s.studKind && !s.akuStuds && !s.ls && !s.innerBoard;
 
+const specialBoard = (boardId: string) => {
+  const b = boardById(boardId);
+  return b.kind === 'cement' || !!b.screws || !!b.leadMm;
+};
+
 /**
  * System dla prostego wyboru. Najpierw dokładnie to, co obiecuje opis (np. CW 75, jedna warstwa płyt),
  * a gdy ściana jest za wysoka albo producent nie ma takiej odmiany – najbliższy zamiennik tego samego rodzaju
@@ -49,12 +54,15 @@ export function quickWallPick(kind: WallKind, board: BoardKind, maker: MakerPref
   const list = systems.filter((s) => plainWall(s) && k.frames.includes(s.frame));
   const base = { purpose: k.purpose, heightCm, room: b.room, fire: b.fire, acoustic: 'any' as const, maker: makerOfPref(maker) };
   const tries = [{ profile: k.profile, layers: 1 as const }, { layers: 1 as const }, { profile: k.profile }, {}];
-  for (const t of tries) {
-    const picks = recommendWalls({ ...base, ...t }, list);
-    // ścianka „cienka” nie może wyjść grubsza od zwykłej
-    const ok = kind === 'thin' ? picks.filter((p) => p.system.profile <= 50) : picks;
-    if (ok[0]) return ok[0];
-  }
+  // Najpierw zwykłe płyty gipsowe. Płyta cementowa albo specjalna (inne wkręty, np. Glasroc X Ocean) to inna
+  // technologia i cena – bierzemy ją dopiero wtedy, gdy producent nie ma dla tej ściany nic na zwykłej płycie.
+  for (const special of [false, true])
+    for (const t of tries) {
+      const picks = recommendWalls({ ...base, ...t }, list).filter((p) => special || !specialBoard(p.boardId));
+      // ścianka „cienka” nie może wyjść grubsza od zwykłej
+      const ok = kind === 'thin' ? picks.filter((p) => p.system.profile <= 50) : picks;
+      if (ok[0]) return ok[0];
+    }
   return undefined;
 }
 

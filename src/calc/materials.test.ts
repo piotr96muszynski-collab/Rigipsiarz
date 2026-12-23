@@ -57,6 +57,19 @@ describe('rozkrój Auto – najmniej odpadu', () => {
     expect(r.bars.filter((b) => b.pieces.length === 1 && b.pieces[0] === 4)).toHaveLength(2);
     expect(r.joins).toBe(2);
   });
+  it('słupki CW łączone na zakład: jedna, najdłuższa długość, a nie dwie krótsze z zakładem w połowie wysokości', () => {
+    // ściana 5 × 4,5 m: 10 słupków po 4,5 m, zakład 75 cm
+    const r = cutPieces(Array(10).fill(4.5), [3, 2.6, 2.75, 3.5, 4], 0.75);
+    expect(new Set(r.bars.map((b) => b.stock))).toEqual(new Set([4]));
+    expect(r.bars).toHaveLength(14);
+    expect(r.joins).toBe(10);
+  });
+  it('krótkie elementy nie idą z jednej sztuki dłuższej niż 4 m (dwa słupki UA przy drzwiach)', () => {
+    const ua = [3, 2.6, 3.5, 4, 4.5, 5, 5.5, 6, 6.4, 6.8];
+    expect(cutPieces([2.75, 2.75], ua).bars.map((b) => b.stock)).toEqual([3, 3]);
+    // słupek wyższy niż 4 m dalej dostaje sztukę na swoją długość
+    expect(cutPieces([4.5, 4.5], ua).bars.map((b) => b.stock)).toEqual([4.5, 4.5]);
+  });
   it('jedna długość z ustawienia – bez zmian', () => {
     expect(cutPieces([8.7], [4]).bars.map((b) => b.stock)).toEqual([4, 4, 4]);
   });

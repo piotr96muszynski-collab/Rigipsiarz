@@ -122,3 +122,15 @@ describe('okładzina ATLAS M-System na murze', () => {
     expect(Object.keys(r.req.counts).some((k) => k.startsWith('ATLAS'))).toBe(true);
   });
 });
+
+describe('okładzina wolnostojąca na CW przy murze', () => {
+  it('nie jest zgłaszana jako „nie okładzina”; ścianka działowa na murze dalej tak', () => {
+    const p = outline();
+    const w = p.walls[0];
+    w.linings = [createLining(interiorSide(p, w) || 1, 'O-CW50-1')];
+    const warn = () => calculateProject(p).linings.get(liningKey(w.id, w.linings![0].side))!.info.warnings.join(' ');
+    expect(warn()).not.toContain('nie jest okładziną');
+    w.linings[0].systemId = 'W-CW75-1';
+    expect(warn()).toContain('nie jest okładziną');
+  });
+});
