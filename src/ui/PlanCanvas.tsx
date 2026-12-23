@@ -1224,7 +1224,7 @@ export function PlanCanvas(props: Props) {
       </svg>
       {chain && tool === 'wall' && (
         <button className="chip chain-stop" onClick={() => setChain(null)}>
-          Zakończ ścianę
+          Zakończ tę ścianę
         </button>
       )}
       <ScaleBar z={view.z} />

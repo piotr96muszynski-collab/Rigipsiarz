@@ -31,9 +31,9 @@ describe('ceilingMoreSummary', () => {
 
 describe('openingSummary', () => {
   it('drzwi i okno', () => {
-    expect(openingSummary({ kind: 'door', width: 90, height: 205, sill: 0, offset: 100 }, 'Drzwi 1')).toBe('Drzwi 1: 90×205 cm · 100 cm od początku');
+    expect(openingSummary({ kind: 'door', width: 90, height: 205, sill: 0, offset: 100 }, 'Drzwi 1')).toBe('Drzwi 1: 90×205 cm · 100 cm od końca A');
     expect(openingSummary({ kind: 'window', width: 120, height: 120.4, sill: 90, offset: 40 }, 'Okno 2')).toBe(
-      'Okno 2: 120×120 cm · parapet 90 cm · 40 cm od początku',
+      'Okno 2: 120×120 cm · parapet 90 cm · 40 cm od końca A',
     );
   });
 });

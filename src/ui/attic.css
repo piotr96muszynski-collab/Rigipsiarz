@@ -1,0 +1,176 @@
+/* Formularz poddasza w nowym interfejsie: przekrój z podświetlanym wymiarem, duże liczby, grupy pól */
+
+.at2 {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* przekrój: podświetlony wymiar, który użytkownik właśnie wpisuje */
+.at-drawing .attic-section {
+  max-height: 260px;
+  display: block;
+}
+.attic-section .as-dim.dash {
+  stroke-dasharray: 8 8;
+}
+.attic-section .as-dim.on {
+  stroke: var(--primary);
+  /* grubość względem tekstu rysunku – widoczna także w małym rysunku nad klawiaturą */
+  stroke-width: 0.35em;
+  stroke-dasharray: none;
+}
+.attic-section .as-text.on,
+.attic-section tspan.on {
+  fill: #15191d;
+  font-weight: 700;
+  stroke: var(--primary);
+  stroke-width: 0.55em;
+  stroke-linejoin: round;
+  paint-order: stroke;
+}
+.at-dim.on .input-unit {
+  border-color: var(--text);
+  box-shadow: 0 0 0 3px var(--primary);
+}
+
+/* trzy duże liczby pod rysunkiem */
+.at-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.at-stats > div {
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.at-stats strong {
+  font-family: var(--font-cond);
+  font-weight: 600;
+  font-size: 1.9rem;
+  line-height: 1.1;
+}
+.at-stats span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.at-frame-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+/* grupy pól */
+.at-group {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.at-head-wrap {
+  margin: 0;
+}
+.at-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 56px;
+  margin: 0;
+  padding: 10px 14px;
+  font: inherit;
+  color: var(--text);
+  text-align: left;
+  background: none;
+  border: 0;
+}
+button.at-head {
+  cursor: pointer;
+}
+.at-head .ico {
+  flex: none;
+  transition: transform 0.15s;
+}
+.at-group.open .at-head .ico {
+  transform: rotate(180deg);
+}
+.at-num {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--text);
+  color: var(--surface);
+  font-family: var(--font-cond);
+  font-weight: 600;
+  font-size: 1.1rem;
+}
+.at-group.fold:not(:has(.at-num)) .at-head {
+  padding-left: 14px;
+}
+.at-title {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.at-title strong {
+  font-family: var(--font-cond);
+  font-weight: 600;
+  font-size: 1.35rem;
+  line-height: 1.15;
+}
+.at-title small {
+  color: var(--muted);
+  font-size: 0.95rem;
+  font-weight: 400;
+}
+.at-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 14px 16px;
+}
+.at-note {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+
+/* wybór dachu z rysunkiem */
+.seg.at-roof button {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 64px;
+}
+.at-roof-ico {
+  width: 40px;
+  height: 24px;
+}
+.at-add {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: var(--tap);
+}
+
+/* okładziny ścian w grupie: bez podwójnych ramek */
+.at-body .lining {
+  margin: 0;
+}
+.seg.at-roof {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.seg.at-roof button {
+  font-size: 1rem;
+  font-weight: 600;
+}

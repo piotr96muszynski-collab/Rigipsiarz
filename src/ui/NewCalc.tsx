@@ -265,7 +265,7 @@ export function NewCalc({ onCreate, onCancel, onBlank, fileRow }: Props) {
 
       {step === 2 && what === 'attic' && (
         <main className="nc-main">
-          <p className="nc-hint">Wpisz wymiary przekroju poddasza. Rysunek pokazuje, co jest czym.</p>
+          <p className="nc-hint">Wpisz wymiary poddasza. Wymiar, który wpisujesz, świeci się na rysunku na żółto.</p>
           <AtticEditor
             attic={attic}
             edit={(fn) =>
