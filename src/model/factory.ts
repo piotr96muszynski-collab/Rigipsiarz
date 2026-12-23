@@ -1,6 +1,6 @@
 import { boardById, ceilingSystemById, wallSystemById } from '../catalog/rigips';
 import { maxCeilingHeight } from '../calc/ceilingLevels';
-import type { Attic, Ceiling, Lining, Opening, OpeningKind, Point, Project, Wall } from './types';
+import type { Attic, Ceiling, Lining, Opening, OpeningKind, Point, Project, Wall, WallDefaults } from './types';
 
 export const uid = () =>
   (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2)}`).slice(0, 12);
@@ -146,8 +146,9 @@ export function sampleProject(): Project {
 }
 
 export interface QuickInput {
-  mode: 'wall' | 'room' | 'ceiling';
-  /** cm */
+  /** wall = jedna ściana, room = pokój z nowych ścianek, lining = okładzina murów pokoju, ceiling = sam sufit */
+  mode: 'wall' | 'room' | 'lining' | 'ceiling';
+  /** cm; pokój i sufit: wymiary wewnątrz pomieszczenia (patrz `wallThickness`) */
   length: number;
   width: number;
   height: number;
@@ -156,6 +157,18 @@ export interface QuickInput {
   withCeiling: boolean;
   doors: number;
   windows: number;
+  /** Płyta, rozstaw słupków i wełna nowych ścian / okładzin (brak = wg systemu) */
+  wallDefaults?: WallDefaults;
+  /** Płyta i wełna sufitu (brak = wg systemu, bez wełny) */
+  ceilingBoardId?: string;
+  ceilingInsulation?: boolean;
+  /** Szerokość drzwi, cm (brak = 90) */
+  doorWidth?: number;
+  /**
+   * Grubość gotowej ścianki, cm – tylko pokój z nowych ścianek. Podana = `length`/`width` to wymiary
+   * w świetle (wewnątrz pokoju), a osie ścianek leżą o pół grubości dalej. Brak = wymiary po osiach.
+   */
+  wallThickness?: number;
 }
 
 /** Ile drzwi i okien faktycznie trafiło do projektu z szybkiego wyliczenia (reszta nie zmieściła się na ścianach) */
@@ -164,7 +177,14 @@ export function placedOpenings(p: Project): { doors: number; windows: number } {
   return { doors: all.filter((o) => o.kind === 'door').length, windows: all.filter((o) => o.kind === 'window').length };
 }
 
-/** Szybkie wyliczenie: pojedyncza ściana, pomieszczenie (4 ściany + opcjonalny sufit) albo sam sufit */
+const rectOf = (x0: number, y0: number, l: number, w: number): Point[] => [
+  { x: x0, y: y0 },
+  { x: x0 + l, y: y0 },
+  { x: x0 + l, y: y0 + w },
+  { x: x0, y: y0 + w },
+];
+
+/** Szybkie wyliczenie: pojedyncza ściana, pokój (4 nowe ścianki albo okładziny 4 murów, opcjonalnie sufit) albo sam sufit */
 export function quickProject(q: QuickInput): Project {
   const m = (cm: number) => String(cm / 100).replace('.', ',');
   const label =
@@ -172,39 +192,58 @@ export function quickProject(q: QuickInput): Project {
       ? `Ściana ${m(q.length)} m × ${m(q.height)} m`
       : q.mode === 'room'
         ? `Pomieszczenie ${m(q.width)}×${m(q.length)} m, wys. ${m(q.height)} m`
-        : `Sufit ${m(q.width)}×${m(q.length)} m`;
+        : q.mode === 'lining'
+          ? `Okładziny ścian pokoju ${m(q.width)}×${m(q.length)} m`
+          : `Sufit ${m(q.width)}×${m(q.length)} m`;
   const p = createProject(label);
   p.settings.defaultHeight = q.height;
   p.settings.defaultWallSystem = q.wallSystemId;
   p.settings.defaultCeilingSystem = q.ceilingSystemId;
-  const rect = [
-    { x: 0, y: 0 },
-    { x: q.length, y: 0 },
-    { x: q.length, y: q.width },
-    { x: 0, y: q.width },
-  ];
+  if (q.wallDefaults) p.settings.wallDefaults = { ...q.wallDefaults };
+  const doorWidth = q.doorWidth ?? 90;
+  const inner = rectOf(0, 0, q.length, q.width);
   if (q.mode === 'wall') {
-    p.nodes = [
-      { id: uid(), ...rect[0] },
-      { id: uid(), ...rect[1] },
-    ];
+    p.nodes = inner.slice(0, 2).map((pt) => ({ id: uid(), ...pt }));
     const w = createWall(p, p.nodes[0].id, p.nodes[1].id);
-    distributeOpenings(w, q.length, q.doors, q.windows);
+    distributeOpenings(w, q.length, q.doors, q.windows, doorWidth);
     p.walls = [w];
-  } else {
-    if (q.mode === 'room') {
-      p.nodes = rect.map((pt) => ({ id: uid(), ...pt }));
-      p.walls = p.nodes.map((n, i) => createWall(p, n.id, p.nodes[(i + 1) % 4].id));
-      // drzwi i okna rozdzielamy po kolei na ściany (drzwi od ściany 1, okna od ściany 2); przy większej
-      // liczbie na jedną ścianę trafia kilka otworów – nic nie ginie, dopóki mieści się na ścianie
-      const doors = [0, 0, 0, 0];
-      const wins = [0, 0, 0, 0];
-      for (let i = 0; i < q.doors; i++) doors[i % 4]++;
-      for (let i = 0; i < q.windows; i++) wins[(i + 1) % 4]++;
-      p.walls.forEach((w, i) => distributeOpenings(w, i % 2 === 0 ? q.length : q.width, doors[i], wins[i]));
-    }
-    if (q.mode === 'ceiling' || q.withCeiling) p.ceilings = [createCeiling(p, rect, { slabHeight: q.height })];
+    return p;
   }
+  if (q.mode === 'room' || q.mode === 'lining') {
+    // osie nowych ścianek o pół grubości na zewnątrz od wymiaru w świetle; mur istniejący: linia = lico od pokoju
+    const t = q.mode === 'room' ? (q.wallThickness ?? 0) : 0;
+    const axis = rectOf(-t / 2, -t / 2, q.length + t, q.width + t);
+    p.nodes = axis.map((pt) => ({ id: uid(), ...pt }));
+    // obieg zgodny z ruchem wskazówek zegara (oś y w dół): strona 1 każdej ściany patrzy do wnętrza pokoju
+    p.walls = p.nodes.map((n, i) => {
+      const b = p.nodes[(i + 1) % 4].id;
+      if (q.mode === 'room') return createWall(p, n.id, b);
+      const sys = wallSystemById(q.wallSystemId);
+      const d = q.wallDefaults ?? {};
+      const lining: Lining = {
+        ...createLining(1, sys.id),
+        ...(d.boardId ? { boardId: d.boardId } : {}),
+        ...(d.studSpacing ? { studSpacing: d.studSpacing } : {}),
+        insulation: d.insulation ?? sys.insulationDefault,
+      };
+      return createExistingWall(p, n.id, b, { linings: [lining] });
+    });
+    // drzwi i okna rozdzielamy po kolei na ściany (drzwi od ściany 1, okna od ściany 2); przy większej
+    // liczbie na jedną ścianę trafia kilka otworów – nic nie ginie, dopóki mieści się na ścianie
+    const doors = [0, 0, 0, 0];
+    const wins = [0, 0, 0, 0];
+    for (let i = 0; i < q.doors; i++) doors[i % 4]++;
+    for (let i = 0; i < q.windows; i++) wins[(i + 1) % 4]++;
+    p.walls.forEach((w, i) => distributeOpenings(w, (i % 2 === 0 ? q.length : q.width) + t, doors[i], wins[i], doorWidth));
+  }
+  if (q.mode === 'ceiling' || q.withCeiling)
+    p.ceilings = [
+      createCeiling(p, inner, {
+        slabHeight: q.height,
+        ...(q.ceilingBoardId ? { boardId: q.ceilingBoardId } : {}),
+        ...(q.ceilingInsulation ? { insulation: true } : {}),
+      }),
+    ];
   return p;
 }
 
@@ -215,9 +254,9 @@ const QUICK_OPENING_GAP = 10;
  * Rozkłada otwory równo na ścianie. Gdy wszystkie się nie mieszczą, zostawia tyle, ile wejdzie
  * (najpierw rezygnuje z okien, potem z drzwi) – zamiast po cichu pominąć wszystkie.
  */
-function distributeOpenings(w: Wall, lengthCm: number, doors: number, windows: number) {
+function distributeOpenings(w: Wall, lengthCm: number, doors: number, windows: number, doorWidth = 90) {
   let items: Opening[] = [];
-  for (let i = 0; i < doors; i++) items.push(createOpening('door', 0));
+  for (let i = 0; i < doors; i++) items.push(createOpening('door', 0, { width: doorWidth }));
   for (let i = 0; i < windows; i++) items.push(createOpening('window', 0));
   const gapOf = () => (lengthCm - items.reduce((a, o) => a + o.width, 0)) / (items.length + 1);
   while (items.length && gapOf() < QUICK_OPENING_GAP) items = items.slice(0, -1);

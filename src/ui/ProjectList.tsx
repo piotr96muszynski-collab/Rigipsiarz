@@ -1,6 +1,7 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import type { Project } from '../model/types';
 import { useBack } from './back';
+import { projectSummary } from './projectSummary';
 
 /** Ułamek szerokości wiersza, po którym puszczenie palca usuwa projekt */
 const DELETE_RATIO = 0.4;
@@ -144,7 +145,7 @@ function SwipeRow({
         >
           <strong>{p.name}</strong>
           <span className="muted small">
-            {p.walls.filter((w) => w.kind !== 'existing').length} ścian · {p.ceilings.length} sufitów{p.attics?.length ? ` · poddasza: ${p.attics.length}` : ''} · {new Date(p.updatedAt).toLocaleDateString('pl-PL')}
+            {projectSummary(p)} · {new Date(p.updatedAt).toLocaleDateString('pl-PL')}
           </span>
         </button>
         <button className="icon-btn row-menu" aria-label={`Opcje projektu ${p.name}`} onClick={onMenu}>

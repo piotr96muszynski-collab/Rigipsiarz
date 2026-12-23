@@ -134,22 +134,21 @@ export function FinishingPanel({ project, calc, update }: Props) {
     );
   };
 
+  const externalTypes = cornerTypesFor('external').filter((t) => t.id !== 'none');
+  const doorOn = f.door !== 'none';
+
   return (
     <div className="elements finishing">
-      <section className="card">
-        <div className="card-head">
-          <h3>Spoinowanie (poziom Q1)</h3>
-          <small className="muted">Masa i taśma na spoinach płyt, łbach wkrętów, narożnikach i kątach. Gładź (Q2–Q4) nie jest liczona.</small>
-        </div>
+      <section className="card fin-simple">
         <div className="field">
-          <label htmlFor="fin-compound">Masa szpachlowa</label>
+          <label htmlFor="fin-compound">Czym szpachlujesz spoiny?</label>
           <Picker
             id="fin-compound"
             label="Masa szpachlowa"
             value={f.compound}
             mode="sheet"
             options={[
-              { value: AUTO, label: 'Wg producenta systemu', hint: compoundAuto },
+              { value: AUTO, label: 'Masa producenta płyt (polecane)', hint: compoundAuto },
               ...COMPOUNDS.map((c) => ({
                 value: c.id,
                 label: c.name,
@@ -159,8 +158,39 @@ export function FinishingPanel({ project, calc, update }: Props) {
             onChange={(v) => setF({ compound: v })}
           />
           <small className="hint">
-            {f.compound === AUTO ? `Masa producenta systemu ściany, sufitu lub poddasza – ${compoundAuto}.` : compoundById(f.compound).info}
+            {f.compound === AUTO ? `${compoundAuto}. Liczone tylko spoinowanie (spoiny, wkręty, narożniki); gładź kupujesz osobno.` : compoundById(f.compound).info}
           </small>
+        </div>
+        <div className="field">
+          <label htmlFor="fin-external">Czym zabezpieczasz narożniki?</label>
+          <Picker
+            id="fin-external"
+            label="Narożniki zewnętrzne"
+            value={f.external}
+            mode="sheet"
+            options={externalTypes.map((t) => ({ value: t.id, label: t.name, hint: t.info }))}
+            onChange={(v) =>
+              // ten sam narożnik na rogach ścian i ościeżach okien; przy drzwiach tylko gdy włączone
+              setF({ external: v, opening: f.opening === f.external ? v : f.opening, ...(doorOn && f.door === f.external ? { door: v } : {}) })
+            }
+          />
+          <small className="hint">Rogi ścian i ościeża okien. {cornerTypeById(f.external)?.info}</small>
+        </div>
+        <label className="check fin-door">
+          <input type="checkbox" checked={doorOn} onChange={(e) => setF({ door: e.target.checked ? f.external : 'none' })} />
+          <span>
+            Narożniki przy drzwiach
+            <small className="hint">Zaznacz, gdy to przejście bez ościeżnicy. Zwykle krawędź zakrywa ościeżnica.</small>
+          </span>
+        </label>
+      </section>
+
+      <details className="card fin-advanced">
+        <summary>Zaawansowane: taśma, styki z murem, każde połączenie osobno</summary>
+      <section className="card">
+        <div className="card-head">
+          <h3>Spoinowanie (poziom Q1)</h3>
+          <small className="muted">Masa i taśma na spoinach płyt, łbach wkrętów, narożnikach i kątach. Gładź (Q2–Q4) nie jest liczona.</small>
         </div>
         <div className="field">
           <label htmlFor="fin-tape">Taśma spoinowa</label>
@@ -248,6 +278,7 @@ export function FinishingPanel({ project, calc, update }: Props) {
           </section>
         );
       })}
+      </details>
     </div>
   );
 }
