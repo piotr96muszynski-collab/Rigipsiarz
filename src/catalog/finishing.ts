@@ -600,9 +600,10 @@ export const CORNER_TYPES: CornerType[] = [
 
 /**
  * Odpowiedniki produktów wykończenia krawędzi u producentów (typy z `byMaker`).
- * Źródła: Knauf Trenn-Fix 65 mm × 50 m i taśma narożnikowa z wkładką metalową (knauf.com/pl-PL);
- * Norgips taśma samoprzylepna do spoin ślizgowych 50 mm × 66 m; Siniat taśma Comfort 25 mb
- * (karta techniczna, media.siniat.pl). Siniat nie ma taśmy rozdzielającej, a Norgips taśmy
+ * Źródła: Siniat taśma Comfort 25 mb (karta techniczna, media.siniat.pl). Produkty Knauf
+ * (Trenn-Fix, taśma narożnikowa z wkładką metalową) są w ofercie knauf.com/pl-PL, a Norgips
+ * (taśma samoprzylepna do spoin ślizgowych) w sklepach; długości rolek Trenn-Fix 65 mm × 50 m
+ * i Norgips 50 mm × 66 m wzięte z opisów sklepów – strony knauf.com i norgips.pl były niedostępne. Siniat nie ma taśmy rozdzielającej, a Norgips taśmy
  * narożnikowej – wtedy produkt bez marki. Brak wpisu = produkt Rigips z typu (także ATLAS).
  */
 export const MAKER_EDGE_PRODUCT: Partial<Record<Maker, Record<string, string>>> = {
