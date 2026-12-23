@@ -11,13 +11,11 @@ import {
   type ProjectCalc,
 } from '../calc/materials';
 import { bbox, dist, interiorSide, isNewWall, wallEnds } from '../geometry/geometry';
-import { createAttic, createCeiling, createLining, createOpening, fitCeilingHeight } from '../model/factory';
-import { AtticEditor } from './AtticEditor';
-import { freeAtticSpot } from '../calc/atticPlan';
+import { createLining, createOpening, fitCeilingHeight } from '../model/factory';
 import { ceilingLevels, ceilingSlab, maxCeilingHeight } from '../calc/ceilingLevels';
-import { addWall, applyWallChoice, deleteWall, setWallLength, setWallSystem } from '../model/ops';
+import { applyWallChoice, setWallLength, setWallSystem } from '../model/ops';
 import { WallVariantInfo } from './VariantInfo';
-import type { Attic, Ceiling, Lining, Opening, Project, Wall } from '../model/types';
+import type { Ceiling, Lining, Opening, Project, Wall } from '../model/types';
 import { DimInput } from './DimInput';
 import { Picker, type PickOption } from './Picker';
 import { VaporField, WoolField } from './WoolField';
@@ -55,134 +53,33 @@ const DIRECTION_OPTIONS: PickOption<0 | 90>[] = [
   { value: 0, label: 'wzdłuż długości' },
   { value: 90, label: 'wzdłuż szerokości' },
 ];
-/** Płyty z katalogu – w arkuszu z opisem zastosowania */
-export const BOARD_OPTIONS = (): PickOption<string>[] => BOARDS.map((b) => ({ value: b.id, label: b.name, hint: b.description }));
+/** Najczęstsze płyty jako kolorowe przyciski (kolory jak prawdziwe płyty), reszta pod „Inna” */
+const COMMON_BOARDS = ['RB12.5', 'RBI12.5', 'RF12.5'];
 
-export function ElementsPanel({ project, calc, update }: Props) {
-  const attics = project.attics ?? [];
-  const count = project.walls.length + project.ceilings.length + attics.length;
-  const existing = project.walls.filter((w) => !isNewWall(w));
-  const fresh = project.walls.filter(isNewWall);
-  const nextY = () => {
-    const pts = [...project.nodes, ...project.ceilings.flatMap((c) => c.points)];
-    return pts.length ? bbox(pts).maxY + 100 : 0;
-  };
+export function BoardChips({ id, value, onChange }: { id: string; value: string; onChange: (v: string) => void }) {
+  const common = BOARDS.filter((b) => COMMON_BOARDS.includes(b.id));
+  const other = !COMMON_BOARDS.includes(value) ? BOARDS.find((b) => b.id === value) : undefined;
   return (
-    <div className="elements">
-      {existing.length > 0 && <h2 className="side-title">Istniejące ściany (obrys)</h2>}
-      {existing.map((w, i) => (
-        <ExistingWallCard key={w.id} index={i + 1} wall={w} project={project} calc={calc} update={update} startOpen={count <= 2} />
-      ))}
-      {existing.length > 0 && fresh.length > 0 && <h2 className="side-title">Nowa zabudowa</h2>}
-      {fresh.map((w, i) => (
-        <WallCard key={w.id} index={i + 1} wall={w} project={project} calc={calc} update={update} startOpen={count <= 2} />
-      ))}
-      {project.ceilings.map((c, i) => (
-        <CeilingCard key={c.id} index={i + 1} ceiling={c} wool={project.settings.wool} calc={calc} update={update} startOpen={count <= 2} />
-      ))}
-      {attics.map((a, i) => (
-        <AtticCard key={a.id} index={i + 1} attic={a} calc={calc} update={update} startOpen={count <= 2} />
-      ))}
-      <div className="actions wrap">
-        <button
-          className="btn"
-          onClick={() =>
-            update((d) => {
-              const y = nextY();
-              addWall(d, { x: 0, y }, { x: 300, y });
-            })
-          }
-        >
-          + Ściana
+    <div className="board-chips" role="radiogroup" aria-labelledby={`bd-${id}`}>
+      {common.map((b) => (
+        <button key={b.id} type="button" role="radio" aria-checked={b.id === value} className="board-chip" title={b.name} onClick={() => onChange(b.id)}>
+          <i aria-hidden style={{ background: b.color }} />
+          {b.short}
         </button>
-        <button
-          className="btn"
-          onClick={() =>
-            update((d) => {
-              const y = nextY();
-              d.ceilings.push(
-                createCeiling(d, [
-                  { x: 0, y },
-                  { x: 400, y },
-                  { x: 400, y: y + 300 },
-                  { x: 0, y: y + 300 },
-                ]),
-              );
-            })
-          }
-        >
-          + Sufit
-        </button>
-        <button className="btn" onClick={() => update((d) => void (d.attics = [...(d.attics ?? []), createAttic({ plan: freeAtticSpot(d) })]))}>
-          + Poddasze
-        </button>
-      </div>
+      ))}
+      {other && (
+        <span className="board-chip" role="radio" aria-checked>
+          <i aria-hidden style={{ background: other.color }} />
+          {other.short}
+        </span>
+      )}
+      <Picker id={`bd-more-${id}`} label="Płyta" value={value} options={BOARD_OPTIONS()} onChange={onChange} mode="sheet" buttonText="Inna" />
     </div>
   );
 }
 
-function AtticCard({ attic, index, calc, update, startOpen }: { attic: Attic; index: number; calc: ProjectCalc; update: Props['update']; startOpen: boolean }) {
-  const [open, setOpen] = useState(startOpen);
-  const r = calc.attics.get(attic.id);
-  return (
-    <article className="card element">
-      <header className="element-head">
-        <button className="element-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Chevron open={open} />
-          <span>
-            <h3>Poddasze {index}</h3>
-            <span className="muted small">
-              {fmtNum(attic.width / 100)} × {fmtNum(attic.length / 100)} m{r ? ` · ${fmtNum(r.areaM2, 1)} m² zabudowy · ` : ' · '}
-              {ceilingSystemById(attic.systemId).name}
-            </span>
-          </span>
-        </button>
-        <button className="btn ghost small danger" onClick={() => update((d) => void (d.attics = (d.attics ?? []).filter((x) => x.id !== attic.id)))}>
-          Usuń
-        </button>
-      </header>
-      {open && (
-        <AtticEditor
-          attic={attic}
-          result={r}
-          edit={(fn) =>
-            update((d) => {
-              const a = d.attics?.find((x) => x.id === attic.id);
-              if (a) fn(a);
-            })
-          }
-        />
-      )}
-    </article>
-  );
-}
-
-function WallCard({ wall, index, project, calc, update, startOpen }: { wall: Wall; index: number; startOpen: boolean } & Props) {
-  const [open, setOpen] = useState(startOpen);
-  const L = dist(...wallEnds(project, wall));
-  const sys = wallSystemById(wall.systemId);
-
-  return (
-    <article className="card element">
-      <header className="element-head">
-        <button className="element-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Chevron open={open} />
-          <span>
-            <h3>Ściana {index}</h3>
-            <span className="muted small">
-              {fmtNum(L / 100)} × {fmtNum(wall.height / 100)} m · {sys.name}
-              {wall.openings.length ? ` · otwory: ${wall.openings.length}` : ''}
-            </span>
-          </span>
-        </button>
-        <button className="btn ghost small danger" onClick={() => update((d) => deleteWall(d, wall.id))}>
-          Usuń
-        </button>
-      </header>
-      {open && <WallEditor wall={wall} project={project} calc={calc} update={update} />}
-    </article>
-  );
-}
+/** Płyty z katalogu – w arkuszu z opisem zastosowania */
+export const BOARD_OPTIONS = (): PickOption<string>[] => BOARDS.map((b) => ({ value: b.id, label: b.name, hint: b.description }));
 
 /** Edytor ściany – używany w karcie elementu i w inspektorze planu */
 export function WallEditor({
@@ -247,7 +144,6 @@ export function WallEditor({
     pointFix: sys.frame === 'point-fix',
     cw: sys.frame === 'single' || sys.frame === 'double' || sys.frame === 'separate',
     doubleStuds: wall.doubleStuds,
-    wool: woolOptions.length ? { on: wall.insulation, mm: woolMm } : undefined,
     vapor: vaporSpec.mode === 'none' ? undefined : vaporOn,
     ends: info ? [endLabel(info.junctions.endA), endLabel(info.junctions.endB)] : undefined,
   });
@@ -259,25 +155,37 @@ export function WallEditor({
         <DimInput label="Wysokość" unit="m" value={wall.height} min={30} max={1000} onChange={(v) => edit((w) => void (w.height = v))} />
       </div>
 
-      <div className="grid-2">
-        <div className="field">
-          <label htmlFor={`sys-${wall.id}`}>System</label>
-          <WallSystemSelect
-            id={`sys-${wall.id}`}
-            value={wall.systemId}
-            heightCm={wall.height}
-            onChange={(id) => edit((w) => setWallSystem(w, id))}
-            onPick={(pick) => edit((w) => applyWallChoice(w, pick))}
-          />
-        </div>
-        <div className="field">
-          <label htmlFor={`bd-${wall.id}`}>Płyta</label>
-          <Picker id={`bd-${wall.id}`} label="Płyta" value={wall.boardId} options={BOARD_OPTIONS()} onChange={(v) => edit((w) => void (w.boardId = v))} />
-        </div>
+      <div className="field">
+        <label htmlFor={`sys-${wall.id}`}>System</label>
+        <WallSystemSelect
+          id={`sys-${wall.id}`}
+          value={wall.systemId}
+          heightCm={wall.height}
+          onChange={(id) => edit((w) => setWallSystem(w, id))}
+          onPick={(pick) => edit((w) => applyWallChoice(w, pick))}
+        />
+      </div>
+      <div className="field">
+        <span className="label" id={`bd-${wall.id}`}>
+          Płyta
+        </span>
+        <BoardChips id={wall.id} value={wall.boardId} onChange={(v) => edit((w) => void (w.boardId = v))} />
       </div>
       <InfoLine more={sys.info}>{variant('line')}</InfoLine>
 
       <Warnings items={info?.warnings} />
+
+      <WoolField
+        id={`wool-${wall.id}`}
+        enabled={wall.insulation}
+        thickness={woolMm}
+        options={woolOptions}
+        layers={sys.frame === 'double' ? 2 : 1}
+        areaM2={info?.netAreaM2}
+        wool={project.settings.wool}
+        onToggle={(on) => edit((w) => void (w.insulation = on))}
+        onThickness={(mm) => edit((w) => void (w.insulationThickness = mm))}
+      />
 
       <OpeningsEditor wall={wall} L={L} edit={edit} activeOpeningId={activeOpeningId} />
 
@@ -289,17 +197,6 @@ export function WallEditor({
           </div>
         )}
         {variant('options')}
-        <WoolField
-          id={`wool-${wall.id}`}
-          enabled={wall.insulation}
-          thickness={woolMm}
-          options={woolOptions}
-          layers={sys.frame === 'double' ? 2 : 1}
-          areaM2={info?.netAreaM2}
-          wool={project.settings.wool}
-          onToggle={(on) => edit((w) => void (w.insulation = on))}
-          onThickness={(mm) => edit((w) => void (w.insulationThickness = mm))}
-        />
         <VaporField spec={vaporSpec} enabled={vaporOn} areaM2={info?.netAreaM2} onToggle={(on) => edit((w) => void (w.vaporBarrier = on))} />
 
         {info && (
@@ -365,7 +262,7 @@ function OpeningsEditor({
   };
   return (
     <section className="openings">
-      <h4 className="openings-title">Otwory</h4>
+      <h4 className="openings-title">Drzwi i okna</h4>
       {wall.openings.map((o, i) => {
         const name = `${o.kind === 'door' ? (existing ? 'Drzwi wejściowe' : 'Drzwi') : 'Okno'} ${i + 1}`;
         const isOpen = o.id === openId;
@@ -392,7 +289,7 @@ function OpeningsEditor({
               {o.kind === 'window' && (
                 <DimInput label="Parapet" value={o.sill} min={0} max={wall.height} onChange={(v) => editOpening(o.id, (x) => void (x.sill = v))} />
               )}
-              <DimInput label="Od początku" value={o.offset} min={0} max={L} onChange={(v) => editOpening(o.id, (x) => void (x.offset = v))} />
+              <DimInput label="Od końca A" value={o.offset} min={0} max={L} onChange={(v) => editOpening(o.id, (x) => void (x.offset = v))} />
             </div>
             {!existing && (
               <label className="check">
@@ -404,10 +301,10 @@ function OpeningsEditor({
         );
       })}
       <div className="actions wrap">
-        <button className="btn link small" onClick={() => add(createOpening('door', Math.max(0, L / 2 - 45), existing ? { reinforced: false } : {}))}>
+        <button className="btn" onClick={() => add(createOpening('door', Math.max(0, L / 2 - 45), existing ? { reinforced: false } : {}))}>
           + Drzwi
         </button>
-        <button className="btn link small" onClick={() => add(createOpening('window', Math.max(0, L / 2 - 60)))}>
+        <button className="btn" onClick={() => add(createOpening('window', Math.max(0, L / 2 - 60)))}>
           + Okno
         </button>
       </div>
@@ -421,48 +318,6 @@ function isAxisRect(c: Ceiling) {
   return c.points.every((p) => (p.x === b.minX || p.x === b.maxX) && (p.y === b.minY || p.y === b.maxY));
 }
 
-function CeilingCard({
-  ceiling,
-  index,
-  wool,
-  calc,
-  update,
-  startOpen,
-}: {
-  ceiling: Ceiling;
-  index: number;
-  wool: Project['settings']['wool'];
-  calc: ProjectCalc;
-  update: Props['update'];
-  startOpen: boolean;
-}) {
-  const [open, setOpen] = useState(startOpen);
-  const sys = ceilingSystemById(ceiling.systemId);
-  const r = calc.ceilings.get(ceiling.id);
-
-  return (
-    <article className="card element">
-      <header className="element-head">
-        <button className="element-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Chevron open={open} />
-          <span>
-            <h3>Sufit {index}</h3>
-            <span className="muted small">
-              {r ? `${fmtNum(r.areaM2)} m² · obwód ${fmtNum(r.perimeterM)} m · ` : ''}
-              {sys.name}
-            </span>
-          </span>
-        </button>
-        <button className="btn ghost small danger" onClick={() => update((d) => void (d.ceilings = d.ceilings.filter((x) => x.id !== ceiling.id)))}>
-          Usuń
-        </button>
-      </header>
-      {open && <CeilingEditor ceiling={ceiling} wool={wool} calc={calc} update={update} />}
-    </article>
-  );
-}
-
-/** Edytor sufitu – używany w karcie elementu i w inspektorze planu */
 export function CeilingEditor({
   ceiling,
   wool,
@@ -576,42 +431,7 @@ export function CeilingEditor({
   );
 }
 
-function Chevron({ open }: { open: boolean }) {
-  return (
-    <svg viewBox="0 0 24 24" className={`chevron ${open ? 'open' : ''}`} aria-hidden>
-      <path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
-}
 
-function ExistingWallCard({ wall, index, project, calc, update, startOpen }: { wall: Wall; index: number; startOpen: boolean } & Props) {
-  const [open, setOpen] = useState(startOpen);
-  const L = dist(...wallEnds(project, wall));
-  const linings = wall.linings ?? [];
-  return (
-    <article className="card element existing">
-      <header className="element-head">
-        <button className="element-toggle" aria-expanded={open} onClick={() => setOpen(!open)}>
-          <Chevron open={open} />
-          <span>
-            <h3>Mur {index}</h3>
-            <span className="muted small">
-              {fmtNum(L / 100)} × {fmtNum(wall.height / 100)} m
-              {wall.openings.length ? ` · otwory: ${wall.openings.length}` : ''}
-              {linings.length ? ` · okładzina: ${linings.map((l) => wallSystemById(l.systemId).name).join(', ')}` : ' · bez okładziny'}
-            </span>
-          </span>
-        </button>
-        <button className="btn ghost small danger" onClick={() => update((d) => deleteWall(d, wall.id))}>
-          Usuń
-        </button>
-      </header>
-      {open && <ExistingWallEditor wall={wall} project={project} calc={calc} update={update} />}
-    </article>
-  );
-}
-
-/** Edytor istniejącej ściany: wymiary, otwory i okładziny z płyt */
 export function ExistingWallEditor({
   wall,
   project,

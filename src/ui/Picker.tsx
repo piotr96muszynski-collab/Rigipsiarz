@@ -31,6 +31,8 @@ export interface PickerProps<T extends string | number> {
   /** auto: segmenty dla 2–3 krótkich opcji, w pozostałych przypadkach arkusz */
   mode?: 'auto' | 'segments' | 'sheet';
   className?: string;
+  /** Własny napis na przycisku zamkniętej listy (zamiast bieżącej wartości) */
+  buttonText?: string;
 }
 
 /** Czy opcje zmieszczą się jako segmenty w jednym rzędzie na telefonie */
@@ -39,7 +41,7 @@ export function fitsSegments(options: PickOption<string | number>[]) {
   return options.reduce((n, o) => n + (o.short ?? o.label).length, 0) <= 28;
 }
 
-export function Picker<T extends string | number>({ id, label, value, options, onChange, mode = 'auto', className = '' }: PickerProps<T>) {
+export function Picker<T extends string | number>({ id, label, value, options, onChange, mode = 'auto', className = '', buttonText }: PickerProps<T>) {
   const segments = mode === 'segments' || (mode === 'auto' && fitsSegments(options));
   if (segments) {
     return (
@@ -60,10 +62,10 @@ export function Picker<T extends string | number>({ id, label, value, options, o
       </div>
     );
   }
-  return <SheetPicker id={id} label={label} value={value} options={options} onChange={onChange} className={className} />;
+  return <SheetPicker id={id} label={label} value={value} options={options} onChange={onChange} className={className} buttonText={buttonText} />;
 }
 
-function SheetPicker<T extends string | number>({ id, label, value, options, onChange, className }: Omit<PickerProps<T>, 'mode'>) {
+function SheetPicker<T extends string | number>({ id, label, value, options, onChange, className, buttonText }: Omit<PickerProps<T>, 'mode'>) {
   const [open, setOpen] = useState(false);
   const current = options.find((o) => o.value === value);
   const btn = useRef<HTMLButtonElement>(null);
@@ -82,7 +84,7 @@ function SheetPicker<T extends string | number>({ id, label, value, options, onC
         aria-expanded={open}
         onClick={() => setOpen(true)}
       >
-        <span className="picker-value">{current ? (current.short ?? current.label) : 'Wybierz…'}</span>
+        <span className="picker-value">{buttonText ?? (current ? (current.short ?? current.label) : 'Wybierz…')}</span>
         <svg viewBox="0 0 24 24" aria-hidden>
           <path d="M7 10l5 5 5-5" />
         </svg>
