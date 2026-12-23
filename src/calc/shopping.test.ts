@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { PRODUCTS } from '../catalog/rigips';
 import { quickProject, type QuickInput } from '../model/factory';
 import { calculateProject, type MaterialLine } from './materials';
-import { NOT_COUNTED, itemPurpose, itemSubline, itemTitle, projectWarnings, shareHeader } from './shopping';
+import { NOT_COUNTED, emptyListHint, itemPurpose, itemSubline, itemTitle, projectWarnings, shareHeader } from './shopping';
 
 const base: QuickInput = {
   mode: 'wall',
@@ -92,5 +92,18 @@ describe('lista zakupów w prostych słowach', () => {
   it('nagłówek przy wielu elementach: podsumowanie', () => {
     const p = quickProject({ ...base, mode: 'room', withCeiling: true });
     expect(shareHeader(p)).toEqual(['ściany: 4, sufity: 1']);
+  });
+});
+
+describe('pusta lista zakupów', () => {
+  it('same mury: podpowiedź, że to mur, który już stoi', () => {
+    const p = quickProject(base);
+    for (const w of p.walls) w.kind = 'existing';
+    expect(emptyListHint(p)).toBe('Narysowane ściany to mur, który już stoi. Dodaj ścianę z płyt albo okładzinę.');
+  });
+  it('pusty projekt: zwykła podpowiedź', () => {
+    const p = quickProject(base);
+    p.walls = [];
+    expect(emptyListHint(p)).toContain('Dodaj ścianę lub sufit');
   });
 });

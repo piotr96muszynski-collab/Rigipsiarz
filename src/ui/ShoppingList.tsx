@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { materialsToCsv, unitLabel, type MaterialLine, type ProjectCalc } from '../calc/materials';
-import { NOT_COUNTED, itemSubline, itemTitle, projectWarnings, shareHeader } from '../calc/shopping';
+import { NOT_COUNTED, emptyListHint, itemSubline, itemTitle, projectWarnings, shareHeader } from '../calc/shopping';
 import { cornerTypeById, resolveFinishing } from '../catalog/finishing';
 import { formatPLN, priceLines, storeSearchUrl, type PriceBook, type PricedLine } from '../model/prices';
 import type { Project } from '../model/types';
@@ -17,7 +17,7 @@ interface Props {
   update: (fn: (d: Project) => void) => void;
   /** Otwiera wykończenie (masa, narożniki, taśmy) */
   onOpenFinishing: () => void;
-  /** Otwiera listę ścian i sufitów (tam są szczegóły uwag) */
+  /** Otwiera plan (tam są ściany, sufity i szczegóły uwag) */
   onOpenElements: () => void;
 }
 
@@ -260,7 +260,10 @@ export function ShoppingList({ project, calc, lines, prices, setPrice, update, o
     return (
       <div className="empty">
         <h3>Lista jest pusta</h3>
-        <p>Dodaj ścianę lub sufit, a materiały policzą się automatycznie.</p>
+        <p>{emptyListHint(project)}</p>
+        <button type="button" className="btn" onClick={onOpenElements}>
+          Przejdź do planu
+        </button>
         {warnings.length > 0 && <WarningsBar warnings={warnings} onOpen={onOpenElements} />}
       </div>
     );
@@ -403,7 +406,7 @@ function WarningsBar({ warnings, onOpen }: { warnings: { where: string; text: st
         ))}
       </ul>
       <button type="button" className="btn small" onClick={onOpen}>
-        Pokaż ściany i sufity
+        Pokaż na planie
       </button>
     </details>
   );
