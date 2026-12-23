@@ -68,7 +68,7 @@ export function LaserButton() {
               </button>
             )}
             <a className="btn ghost small" href="#dalmierz" onClick={() => setOpen(false)}>
-              Diagnostyka
+              Test i pomoc
             </a>
           </div>
         </div>

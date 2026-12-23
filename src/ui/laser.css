@@ -1,0 +1,164 @@
+/* Ekran dalmierza w nowym interfejsie: duży stan, jeden duży przycisk, próbny pomiar, narzędzia schowane niżej */
+
+.lz-status {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.lz-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: var(--surface-2);
+  border: 2px solid var(--border-strong);
+  color: var(--text);
+}
+.lz-status.connected .lz-ico {
+  background: var(--ok);
+  border-color: var(--ok);
+  color: #fff;
+}
+.lz-status.connecting .lz-ico,
+.lz-status.reconnecting .lz-ico {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: var(--primary-ink);
+  animation: lz-pulse 1.2s ease-in-out infinite;
+}
+.lz-status.unsupported .lz-ico {
+  border-color: var(--danger);
+  color: var(--danger);
+}
+@keyframes lz-pulse {
+  50% {
+    opacity: 0.55;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lz-status .lz-ico {
+    animation: none;
+  }
+}
+.lz-state {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.lz-state strong {
+  font-family: var(--font-cond);
+  font-weight: 600;
+  font-size: 1.45rem;
+  line-height: 1.15;
+}
+.lz-state small {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.lz-error {
+  margin: 0;
+  color: var(--danger);
+  font-size: 0.95rem;
+}
+.lz-text {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.lz-text strong {
+  color: var(--text);
+}
+.btn.lz-big {
+  min-height: 64px;
+  width: 100%;
+  font-size: 1.15rem;
+  font-weight: 700;
+}
+.lz-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.95rem;
+}
+.lz-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 14px 16px 16px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.lz-card h2,
+.lz-sub {
+  margin: 0;
+  font-family: var(--font-cond);
+  font-weight: 600;
+  font-size: 1.35rem;
+}
+.lz-reading {
+  font-family: var(--font-cond);
+  font-weight: 600;
+  font-size: 3rem;
+  line-height: 1;
+  padding: 12px 16px;
+  border-radius: var(--radius-sm);
+  background: var(--primary);
+  color: var(--primary-ink);
+  font-variant-numeric: tabular-nums;
+}
+.lz-reading.empty {
+  background: var(--surface-2);
+  color: var(--muted);
+}
+.lz-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.lz-fold {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+}
+.lz-fold summary {
+  min-height: 56px;
+  display: flex;
+  align-items: center;
+  padding: 0 16px;
+  font-weight: 600;
+  font-size: 1.05rem;
+  cursor: pointer;
+  list-style: none;
+}
+.lz-fold summary::-webkit-details-marker {
+  display: none;
+}
+.lz-fold summary::after {
+  content: '';
+  margin-left: auto;
+  width: 10px;
+  height: 10px;
+  border-right: 2.4px solid currentColor;
+  border-bottom: 2.4px solid currentColor;
+  transform: translateY(-3px) rotate(45deg);
+  transition: transform 0.15s;
+}
+.lz-fold[open] summary::after {
+  transform: translateY(3px) rotate(-135deg);
+}
+.lz-fold-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 0 16px 16px;
+}
