@@ -1,3 +1,4 @@
+import { useSheetDrag } from './sheetDrag';
 import { useEffect, useId, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { connectLaser } from '../device/laser';
@@ -46,6 +47,8 @@ export function LengthSheet({ title, value, min = 10, onSave, onClose }: Props) 
   const connected = laser.status === 'connected';
   const busy = laser.status === 'connecting' || laser.status === 'reconnecting';
 
+  // przeciągnięcie kreski lub nagłówka w dół zamyka okno
+  const drag = useSheetDrag({ onDown: onClose, only: '.picker-sheet, .picker-grab, .picker-head, .picker-head *' });
   return createPortal(
     <div
       className="picker-backdrop"
@@ -56,7 +59,7 @@ export function LengthSheet({ title, value, min = 10, onSave, onClose }: Props) 
       onKeyDown={(e) => e.stopPropagation()}
       onPointerDown={(e) => e.stopPropagation()}
     >
-      <div className="picker-sheet length-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+      <div className="picker-sheet length-sheet" role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()} style={drag.sheetStyle} {...drag.handleProps}>
         <span className="picker-grab" aria-hidden />
         <header className="picker-head">
           <strong id={titleId}>{title}</strong>

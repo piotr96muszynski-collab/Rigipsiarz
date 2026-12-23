@@ -453,3 +453,43 @@
   top: 10px;
   left: 234px;
 }
+
+/* ---------- przeciąganie paneli za kreskę i nagłówek (sheetDrag.ts) ---------- */
+.pl-sheet-grab {
+  align-self: center;
+  width: 44px;
+  height: 5px;
+  margin: -4px 0 -6px;
+  border-radius: 3px;
+  background: var(--border);
+}
+/* przeglądarka nie przewija strony pod palcem – ruch dostaje panel */
+.pl-bar,
+.pl-sheet-grab,
+.pl-sheet-head,
+.plan-sheet .insp-head,
+.picker-grab,
+.picker-head {
+  touch-action: none;
+}
+/* kreska na środku całego panelu, nie tylko nad tytułem */
+.plan-sheet .insp-title {
+  position: static;
+}
+.plan-sheet .insp-title .grab {
+  top: 6px;
+}
+.pl-sheet,
+.plan-sheet,
+.picker-sheet,
+.pl-bar {
+  transition: transform 0.18s ease-out;
+}
+@media (prefers-reduced-motion: reduce) {
+  .pl-sheet,
+  .plan-sheet,
+  .picker-sheet,
+  .pl-bar {
+    transition: none;
+  }
+}

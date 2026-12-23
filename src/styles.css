@@ -2818,13 +2818,28 @@ kbd {
   .project {
     padding-bottom: calc(82px + env(safe-area-inset-bottom));
   }
+  /* odstęp na dolny pasek systemu jest już w .project – nie dokładamy go drugi raz */
+  .app:has(.project > .stage-bar) {
+    padding-bottom: 12px;
+  }
+  /* plan na całą wysokość: dolny margines strony = 0, więc odcinamy tylko górny pasek systemu.
+     Wcześniej dolny pasek systemu był odjęty dwa razy (wysokość i odstęp) – na Androidzie
+     z paskiem gestów pod planem robiła się szara szpara ok. 45 px. */
   .project.on-plan {
-    padding-bottom: calc(68px + env(safe-area-inset-bottom));
+    height: calc(100dvh - env(safe-area-inset-top));
+    /* 74 px – plan wchodzi 2–3 px pod pasek Plan / Zakupy / Montaż, żeby nie było szczeliny */
+    padding-bottom: calc(74px + env(safe-area-inset-bottom));
   }
   .app:has(.project.on-plan) {
     padding-bottom: 0;
   }
+  /* bez „gumowego” przewijania strony przy przeciąganiu po planie i panelach */
+  html:has(.project.on-plan),
+  html:has(.project.on-plan) body {
+    overscroll-behavior: none;
+  }
   .project.immersive {
+    height: auto;
     padding-bottom: env(safe-area-inset-bottom);
   }
   .app:has(.stage-bar) .toast {
