@@ -1066,6 +1066,19 @@ function cutWith(pieces: number[], stocks: number[], overlap: number, joinStock:
   return { bars: bars.map(({ stock, pieces }) => ({ stock, pieces })), joins };
 }
 
+/**
+ * Próg mieszania długości w Auto: dwie długości jednego profilu tylko wtedy, gdy jedna długość
+ * wymaga ponad 25% metrów więcej (i więcej niż jednej najkrótszej sztuki więcej).
+ * Budowlaniec woli kupić jedną długość i dociąć, niż szukać w sklepie dwóch dla 1–2 sztuk różnicy:
+ * sufit 4 × 3 m to 10 × CD 4,0 m (40 m) zamiast 7 × 3,0 + 3 × 4,0 m (33 m, 21% mniej).
+ */
+export const MIX_MIN_SAVING = 0.25;
+const barMetres = (r: CutResult) => r.bars.reduce((a, b) => a + b.stock, 0);
+function mixWorthIt(single: CutResult, mixed: CutResult, shortest: number): boolean {
+  const diff = barMetres(single) - barMetres(mixed);
+  return diff > barMetres(mixed) * MIX_MIN_SAVING + 1e-9 && diff > shortest + 1e-9;
+}
+
 /** Najdłuższa sztuka, z której Auto tnie krótkie elementy, m – dłuższe tylko pod element, który tego wymaga */
 const MAX_HANDY_STOCK = 4;
 
@@ -1082,10 +1095,10 @@ export interface CutOptions {
  * przedłużany: pełne sztuki + dostawka, przy `overlap` > 0 każda dostawka zachodzi
  * na poprzednią sztukę o długość zakładu.
  *
- * Przy kilku długościach (ustawienie „Auto”) sprawdzamy każdą długość na przedłużenia
- * i na krótkie docinki i bierzemy wariant z najmniejszą liczbą metrów do kupienia
- * (najmniej odpadu), potem z mniejszą liczbą przedłużeń, mniejszą liczbą różnych długości
- * i mniejszą liczbą sztuk. Np. UW 8,7 m: 3 × 3,0 m (9 m) zamiast 3 × 4,0 m (12 m).
+ * Przy kilku długościach (ustawienie „Auto”) bierzemy jedną długość na profil – tę,
+ * przy której kupuje się najmniej metrów (np. UW 8,7 m: 3 × 3,0 m zamiast 3 × 4,0 m).
+ * Dwie długości tylko wtedy, gdy jedna oznacza wyraźnie większy odpad: ponad `MIX_MIN_SAVING`
+ * (25%) metrów więcej i jednocześnie więcej niż jedną najkrótszą sztukę (patrz `mixWorthIt`).
  */
 export function cutPieces(pieces: number[], stocks: number[], overlap = 0, opts: CutOptions = {}): CutResult {
   const uniq = [...new Set(stocks)];
@@ -1117,7 +1130,24 @@ export function cutPieces(pieces: number[], stocks: number[], overlap = 0, opts:
         bestKey = k;
       }
     }
-  return best ?? { bars: [], joins: 0 };
+  if (!best || uniq.length < 2) return best ?? { bars: [], joins: 0 };
+  // jedna długość na profil: tylko długości, z których wolno przedłużać, albo takie, w których mieści się każdy element
+  const longest = Math.max(0, ...pieces);
+  let single: CutResult | undefined;
+  let singleKey: number[] = [];
+  for (const st of uniq) {
+    if (!joinStocks.includes(st) && st < longest - 1e-9) continue;
+    if (!pool.includes(st) && uniq.some((o) => o < st && o >= longest - 1e-9)) continue;
+    const r = cutWith(pieces, [st], overlap, st, st);
+    const k = key(r);
+    const i = k.findIndex((v, n) => v !== singleKey[n]);
+    if (!single || (i >= 0 && k[i] < singleKey[i])) {
+      single = r;
+      singleKey = k;
+    }
+  }
+  if (!single || new Set(best.bars.map((b) => b.stock)).size < 2) return best;
+  return mixWorthIt(single, best, Math.min(...uniq)) ? best : single;
 }
 
 // ---------------------------------------------------------------------------

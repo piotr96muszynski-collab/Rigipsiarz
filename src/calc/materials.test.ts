@@ -80,6 +80,26 @@ describe('rozkrój Auto – najmniej odpadu', () => {
   });
 });
 
+describe('Auto – jedna długość na profil', () => {
+  const lens = (r: { bars: { stock: number }[] }) => [...new Set(r.bars.map((b) => b.stock))];
+  it('sufit 4 × 3 m: CD tylko 4,0 m zamiast 7 × 3,0 + 3 × 4,0 m', () => {
+    const p = createProject();
+    p.ceilings = [createCeiling(p, [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }])];
+    const lines = calculateProject(p).total.filter((l) => l.group === 'Profile');
+    expect(lines.filter((l) => l.pid === 'CD60')).toHaveLength(1);
+    expect(lines.filter((l) => l.pid === 'UD30')).toHaveLength(1);
+  });
+  it('mała oszczędność – jedna długość', () => {
+    // 2 × 2,9 + 2 × 3,9: mieszane 2 × 3,0 + 2 × 4,0 = 14 m, same 4,0 m = 16 m (+14%) → 4 × 4,0 m
+    expect(lens(cutPieces([2.9, 2.9, 3.9, 3.9], [4, 3], 0, { fixedJoins: true }))).toEqual([4]);
+  });
+  it('wyraźnie większy odpad – dwie długości zostają', () => {
+    // 8 × 2,9 + 1 × 3,9: mieszane 8 × 3,0 + 4,0 = 28 m, same 4,0 m = 36 m (+29%)
+    const r = cutPieces([2.9, 2.9, 2.9, 2.9, 2.9, 2.9, 2.9, 2.9, 3.9], [4, 3], 0, { fixedJoins: true });
+    expect(lens(r).sort()).toEqual([3, 4]);
+  });
+});
+
 describe('nazwy profili wg producenta systemu', () => {
   const totalFor = (systemId: string, boardId: string) => {
     const p = straightWall(400);
