@@ -22,7 +22,7 @@ describe('rysunki dla wszystkich systemów', () => {
       createWall(p, p.nodes[1].id, p.nodes[2].id, { systemId: id, height: 280 }),
     ];
     p.walls[0].openings.push(createOpening('door', 60), createOpening('window', 220));
-    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p), printAll: true }));
     expect(html).toContain('<svg');
     expect(html).not.toContain('NaN');
   });
@@ -43,7 +43,7 @@ describe('rysunki dla wszystkich systemów', () => {
         { systemId: id },
       ),
     ];
-    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p), printAll: true }));
     expect(html).toContain('<svg');
     expect(html).not.toContain('NaN');
     expect(html).not.toContain('Infinity');
@@ -58,7 +58,7 @@ describe('wełna w przekrojach', () => {
       { id: uid(), x: 300, y: 0 },
     ];
     p.walls = [createWall(p, p.nodes[0].id, p.nodes[1].id, { systemId: 'W-CW100-1', insulation: true, insulationThickness: 50 })];
-    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p), printAll: true }));
     expect(html).toContain('wełna mineralna 50 mm');
     expect(html).not.toContain('wełna mineralna 100 mm');
   });
@@ -70,7 +70,7 @@ describe('wełna w przekrojach', () => {
       { id: uid(), x: 300, y: 0 },
     ];
     p.walls = [createWall(p, p.nodes[0].id, p.nodes[1].id, { systemId: 'W-2CW75-2', insulation: true })];
-    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p), printAll: true }));
     expect(html).toContain('2 warstwy');
   });
 
@@ -88,7 +88,7 @@ describe('wełna w przekrojach', () => {
         { insulation: true, insulationThickness: 150 },
       ),
     ];
-    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p), printAll: true }));
     expect(html).toContain('wełna mineralna 150 mm');
   });
 });
@@ -105,7 +105,7 @@ describe('rysunki okładzin murów', () => {
     pts.forEach((pt, i) => addWall(p, pt, pts[(i + 1) % 4], { kind: 'existing', height: 260 }));
     for (const w of p.walls) w.linings = [createLining(interiorSide(p, w) || 1, id)];
     p.walls[0].openings.push(createOpening('window', 150));
-    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p), printAll: true }));
     expect(html).toContain('Okładzina muru 1');
     expect(html).toContain('<svg');
     expect(html).not.toContain('NaN');
@@ -118,8 +118,23 @@ describe('rysunki okładzin murów', () => {
   it('sufit ATLAS ma rzut łączników z wymiarami', () => {
     const p = createProject();
     p.ceilings = [createCeiling(p, [{ x: 0, y: 0 }, { x: 400, y: 0 }, { x: 400, y: 300 }, { x: 0, y: 300 }], { systemId: 'A-S-L100' })];
-    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p), printAll: true }));
     expect(html).toContain('Rozstaw łączników – rzut');
+    expect(html).not.toContain('NaN');
+  });
+});
+
+describe('ekran Montaż: jeden element naraz', () => {
+  it('pokazuje wybór elementu, zakładki, kolejność prac i obniżenie sufitu bez wydruku całości', async () => {
+    const { quickProject } = await import('../model/factory');
+    const p = quickProject({ mode: 'room', length: 480, width: 360, height: 275, doors: 1, windows: 0, wallSystemId: 'W-CW75-1', ceilingSystemId: CEILING_SYSTEMS[0].id, withCeiling: true });
+    const html = renderToStaticMarkup(createElement(DrawingsPanel, { project: p, calc: calculateProject(p) }));
+    for (const t of ['Ściana 1', 'Ściana 4', 'Sufit 1', 'Konstrukcja', 'Układ płyt', 'Przekrój', 'Kolejność prac']) expect(html).toContain(t);
+    // pierwszy element (ściana 1) na zakładce Konstrukcja – bez rozkładu płyt i zestawienia
+    expect(html).toContain('Osie słupków od końca profilu UW 75 po lewej');
+    expect(html).not.toContain('Zestawienie materiałów');
+    expect(html).not.toContain('arkusz pełny');
+    expect(html).not.toMatch(/-\d+ cm|: -\d/);
     expect(html).not.toContain('NaN');
   });
 });
