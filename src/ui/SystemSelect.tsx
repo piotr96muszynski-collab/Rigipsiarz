@@ -38,6 +38,7 @@ import { ATTIC_FRAME_KIND_LABEL, atticFrameKind, type AtticFrameKind } from '../
 import { atticSystemShort } from '../catalog/systemLabel';
 import { DimInput } from './DimInput';
 import { useBack } from './back';
+import { useMakerPref } from './prefs';
 import { ceilingPickFacts, fireWords, soundWords, systemsCount, wallPickBuild, wallPickFacts } from './systemWords';
 import './systems.css';
 
@@ -305,6 +306,17 @@ function More({ summary, children }: { summary: string; children: ReactNode }) {
 }
 
 type MakerFilter = Maker | 'all';
+
+/**
+ * Producent w doborze: na start ten, na którego materiałach pracuje użytkownik (zapamiętany na ekranie
+ * startowym), dopóki sam go nie zmieni; „Nie wiem” = wszyscy.
+ */
+function useWizardMaker(rows: Row[]): [MakerFilter, (m: MakerFilter) => void] {
+  const [pref] = useMakerPref();
+  const [picked, setPicked] = useState<MakerFilter | null>(null);
+  const fromPref = pref && pref !== 'any' && rows.some((r) => r.maker === pref) ? pref : 'all';
+  return [picked ?? fromPref, setPicked];
+}
 
 function makerOptions(rows: Row[]): ChipOption<MakerFilter>[] {
   const makers = uniq(rows.filter((r) => !r.custom).map((r) => r.maker));
@@ -645,7 +657,7 @@ function WallWizard({
   const [profile, setProfile] = useState(0);
   const [layers, setLayers] = useState<0 | 1 | 2>(0);
   const [needs, setNeeds] = useState<Set<WallNeed>>(new Set(hasDoors ? ['doors'] : []));
-  const [maker, setMaker] = useState<MakerFilter>('all');
+  const [maker, setMaker] = useWizardMaker(rows);
   const makers = useMemo(() => makerOptions(rows), [rows]);
   const widths = useMemo(() => (liningOnly ? [] : profileWidths(purpose)), [purpose, liningOnly]);
   const profileOptions: ChipOption<number>[] = [{ value: 0, label: 'Obojętnie' }, ...widths.map((w) => ({ value: w, label: `CW ${w}` }))];
@@ -837,7 +849,7 @@ function CeilingWizard({ value, spanCm, rows, onPick }: { value: string; spanCm?
   const [room, setRoom] = useState<Room>('dry');
   const [fire, setFire] = useState<FireNeed>(0);
   const [span, setSpan] = useState(spanCm ?? 300);
-  const [maker, setMaker] = useState<MakerFilter>('all');
+  const [maker, setMaker] = useWizardMaker(rows);
   const makers = useMemo(() => makerOptions(rows), [rows]);
   const picks = recommendCeilings({ mount, room, fire, spanCm: mount === 'span' ? span : undefined, maker: maker === 'all' ? undefined : maker });
   return (
@@ -944,7 +956,7 @@ function AtticWizard({ value, rows, onPick }: { value: string; rows: Row[]; onPi
   const [layers, setLayers] = useState<0 | 1 | 2 | 3>(0);
   const [room, setRoom] = useState<Room>('dry');
   const [fire, setFire] = useState<FireNeed>(0);
-  const [maker, setMaker] = useState<MakerFilter>('all');
+  const [maker, setMaker] = useWizardMaker(rows);
   const makers = useMemo(() => makerOptions(rows), [rows]);
   const picks = recommendAttics({ frame: frame === 'any' ? undefined : frame, layers: layers || undefined, room, fire, maker: maker === 'all' ? undefined : maker });
   const summary = [layers ? `${layers} ${layers === 1 ? 'płyta' : 'płyty'}` : '', maker !== 'all' ? MAKER_LABEL[maker] : ''].filter(Boolean).join(' · ');

@@ -346,6 +346,7 @@ export function NewCalc({ onCreate, onCancel, onBlank, fileRow }: Props) {
                     label={what === 'lining' ? 'System okładziny' : 'System ściany'}
                     value={wallChoice?.systemId ?? 'W-CW75-1'}
                     heightCm={height}
+                    hasDoors={what !== 'lining' && doors > 0}
                     buttonLabel={<AllRow />}
                     onChange={(id) => {
                       const s = wallSystemById(id);

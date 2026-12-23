@@ -175,7 +175,7 @@
 .sys2-big button.on {
   border: 2px solid var(--text);
   padding: 7px 11px;
-  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  background: var(--accent-soft);
 }
 .sys2-pic {
   flex: none;
@@ -385,7 +385,7 @@
   padding: 13px 13px 11px;
 }
 .sys2-result.on {
-  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  background: var(--accent-soft);
 }
 .sys2-tag {
   position: absolute;
@@ -577,7 +577,7 @@
 .sys2-row.on {
   border: 2px solid var(--text);
   padding: 9px 11px;
-  background: color-mix(in srgb, var(--primary) 22%, var(--surface));
+  background: var(--accent-soft);
 }
 
 /* ---------- katalog systemów ---------- */
