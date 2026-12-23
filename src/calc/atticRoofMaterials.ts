@@ -82,7 +82,8 @@ export function atticRoofRequirement(a: Attic, sys: CeilingSystem, fin: Finishin
       else if (carrier) crossings += l.fix.length + corners;
       else {
         fixes(l.fix.length);
-        joint(corners);
+        // koniec wsunięty w profil przyścienny wzdłuż krokwi narożnej / koszowej – bez wkrętów, jak na ścianie
+        if (!roof.lineEdge) joint(corners);
       }
     }
     for (const c of g.carriers ?? []) {
@@ -133,6 +134,9 @@ export function atticRoofRequirement(a: Attic, sys: CeilingSystem, fin: Finishin
     if (between) side(m);
     else if (carrier) {
       carrierPiece(m);
+      fixes(lp.fix.length);
+    } else if (roof.lineEdge) {
+      addPiece(req, roof.lineEdge, m);
       fixes(lp.fix.length);
     } else {
       profile(m);

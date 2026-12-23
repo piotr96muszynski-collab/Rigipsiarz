@@ -226,7 +226,7 @@ export function AtticRoofFaceDrawing({
           const len = Math.hypot(lp.b.t - lp.a.t, lp.b.s - lp.a.s) || 1;
           return (
             <g key={`lp${i}`}>
-              <line x1={X(lp.a.t)} y1={Y(lp.a.s)} x2={X(lp.b.t)} y2={Y(lp.b.s)} stroke={between ? C.ud : C.main} strokeWidth={between ? 2 : 3} {...nss} />
+              <line x1={X(lp.a.t)} y1={Y(lp.a.s)} x2={X(lp.b.t)} y2={Y(lp.b.s)} stroke={between || grid.roof.lineEdge ? C.ud : C.main} strokeWidth={between ? 2 : 3} {...nss} />
               {lp.fix.map((d) => (
                 <circle key={d} cx={X(lp.a.t + ((lp.b.t - lp.a.t) * d) / len)} cy={Y(lp.a.s + ((lp.b.s - lp.a.s) * d) / len)} r={f * 0.3} fill={C.hanger} stroke="#fff" strokeWidth={0.8} {...nss} />
               ))}
@@ -255,8 +255,8 @@ export function AtticRoofFaceDrawing({
             : [{ color: C.hanger, label: `${fr.hanger ? fr.hangerLabel : 'mocowanie do krokwi'} – ${fixes + lineFixes + winPts.length} szt.${lineFixes ? ` (w tym ${lineFixes} na krokwi narożnej / koszowej)` : ''}${winPts.length ? ` (w tym ${winPts.length} przy oknach)` : ''}` }]),
           ...(carrier ? [{ color: INK, label: `${carrier.cross ? (carrier.crossLabel ?? 'łącznik krzyżowy') : 'skręcenie profili'} na skrzyżowaniach – ${crossings} szt. (+ końce przy narożniku / koszu)` }] : []),
           ...(wins.length ? [{ color: C.extra, label: `obramowanie otworu okna z ${profName}` }] : []),
-          ...(lines.some((l) => l.line.kind === 'hip') && !between ? [{ color: ROOF_LINE_COLOR.hip, label: `narożnik dachu: ${carrier ? carrierName : profName} wzdłuż krokwi narożnej – ${lines.filter((l) => l.line.kind === 'hip').map((l) => cm(l.len)).join(' + ')} cm; ${carrier ? 'profile pod płyty połączone z nim' : 'profile poprzeczne dochodzą do jego boku, przykręcone'}` }] : []),
-          ...(lines.some((l) => l.line.kind === 'valley') && !between ? [{ color: ROOF_LINE_COLOR.valley, label: `kosz: ${carrier ? carrierName : profName} wzdłuż krokwi koszowej – ${lines.filter((l) => l.line.kind === 'valley').map((l) => cm(l.len)).join(' + ')} cm; ${carrier ? 'profile pod płyty połączone z nim' : 'profile poprzeczne dochodzą do jego boku, przykręcone'}` }] : []),
+          ...(lines.some((l) => l.line.kind === 'hip') && !between ? [{ color: ROOF_LINE_COLOR.hip, label: `narożnik dachu: ${grid.roof.lineEdge ? edgeName : carrier ? carrierName : profName} wzdłuż krokwi narożnej – ${lines.filter((l) => l.line.kind === 'hip').map((l) => cm(l.len)).join(' + ')} cm; ${grid.roof.lineEdge ? `${profName} wsunięte w niego końcami` : carrier ? 'profile pod płyty połączone z nim' : 'profile poprzeczne dochodzą do jego boku, przykręcone'}` }] : []),
+          ...(lines.some((l) => l.line.kind === 'valley') && !between ? [{ color: ROOF_LINE_COLOR.valley, label: `kosz: ${grid.roof.lineEdge ? edgeName : carrier ? carrierName : profName} wzdłuż krokwi koszowej – ${lines.filter((l) => l.line.kind === 'valley').map((l) => cm(l.len)).join(' + ')} cm; ${grid.roof.lineEdge ? `${profName} wsunięte w niego końcami` : carrier ? 'profile pod płyty połączone z nim' : 'profile poprzeczne dochodzą do jego boku, przykręcone'}` }] : []),
           ...(fr.edge && !between && face.edges.some((e) => e.kind === 'wall') ? [{ color: C.ud, label: `${edgeName} na ścianach` }] : []),
         ]}
       />

@@ -288,10 +288,12 @@ describe('poddasze z narożnikami i koszami w 3D', () => {
     expect(r.parts.length).toBe(m.parts.length);
   });
 
-  it('profile przy narożniku dachu mają końce na ucios (nie przechodzą przez profil wzdłuż krokwi narożnej)', () => {
+  it('profile przy narożniku dachu mają końce na ucios, wzdłuż krokwi narożnej biegnie UD', () => {
     const a = createAttic({ ends: ['hip', 'hip'] });
-    const beams = buildModel3D(quickAtticProject(a)).parts.filter((x): x is BeamPart => x.type === 'beam' && x.layer === 'ceilingFrame' && x.mat === 'cdMain');
+    const beams = buildModel3D(quickAtticProject(a)).parts.filter((x): x is BeamPart => x.type === 'beam' && x.layer === 'ceilingFrame' && (x.mat === 'cdMain' || x.mat === 'ud'));
     const roof = atticGrid(a, ceilingSystemById(a.systemId)).roof!;
+    // 4 narożniki po 2 profile UD dłuższe niż 5 m (UD na ścianach leży poziomo)
+    expect(beams.filter((b) => b.mat === 'ud' && Math.abs(b.b[1] - b.a[1]) > 1)).toHaveLength(8);
     const mitred = roof.faces.flatMap((g) => g.cd).filter((l) => l.cut0 !== undefined || l.cut1 !== undefined).length + roof.lineProfiles.filter((l) => l.cutA !== undefined || l.cutB !== undefined).length;
     expect(mitred).toBeGreaterThan(20);
     expect(beams.filter((b) => b.cut).length).toBe(mitred);
@@ -359,7 +361,7 @@ describe('dach kopertowy z dobudówką (T) w 3D', () => {
   });
   it('profile przy koszach od strony połaci, nie w pomieszczeniu', () => {
     // profil wzdłuż kosza po stronie skosu głównego leży nad koszem (v > u − 260), nie pod dobudówką
-    const beams = m.parts.filter((x): x is BeamPart => x.type === 'beam' && x.layer === 'ceilingFrame' && x.mat === 'cdMain');
+    const beams = m.parts.filter((x): x is BeamPart => x.type === 'beam' && x.layer === 'ceilingFrame' && x.mat === 'ud');
     const along = beams.filter((b) => {
       const du = b.b[0] - b.a[0];
       const dv = b.b[2] - b.a[2];

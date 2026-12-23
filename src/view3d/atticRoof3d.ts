@@ -192,11 +192,12 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
   for (const lp of grid.roof.lineProfiles) {
     const fc = faces[lp.face];
     // ruszt krzyżowy: profil nośny nad profilami pod płyty; więźba widoczna: element przy boku krokwi narożnej
-    const w = between ? sW : carrier ? cW : pW;
+    const edge = !!grid.roof.lineEdge;
+    const w = between ? sW : edge ? UD_W : carrier ? cW : pW;
     const p = faceToPlan(fc, lp.a.t, lp.a.s);
     const q = faceToPlan(fc, lp.b.t, lp.b.s);
     const off = carrier ? tb + pH + cH / 2 : tb + pH / 2;
-    beam('ceilingFrame', between ? sMat : carrier ? 'cdMain' : pMat, on(fc, p, off), on(fc, q, off), normalOf(fc), w, carrier ? cH : pH, 'a-', [cutDir(fc, lp.a, lp.a, lp.b, lp.cutA), cutDir(fc, lp.b, lp.a, lp.b, lp.cutB)]);
+    beam('ceilingFrame', between ? sMat : edge ? 'ud' : carrier ? 'cdMain' : pMat, on(fc, p, off), on(fc, q, off), normalOf(fc), w, carrier ? cH : pH, 'a-', [cutDir(fc, lp.a, lp.a, lp.b, lp.cutA), cutDir(fc, lp.b, lp.a, lp.b, lp.cutB)]);
     if (carrier && grid.frame.hanger) {
       const ax = unit(sub(on(fc, q, 0), on(fc, p, 0)));
       const len = Math.hypot(lp.b.t - lp.a.t, lp.b.s - lp.a.s) || 1;

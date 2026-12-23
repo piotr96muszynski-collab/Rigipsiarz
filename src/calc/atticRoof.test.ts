@@ -3,7 +3,7 @@ import { atticRequirement } from './atticMaterials';
 import { allCeilingSystems } from '../catalog/rigips';
 import { createAttic, createLining } from '../model/factory';
 import { atticRoof, cutDirTS, faceCdLines, faceContains, faceOutlines, hasRoofCorners, mitredLength, planToFace, polyArea, sideTowardFace, type RoofFace, type TS } from './atticRoof';
-import { ATTIC_CORNER_GAP, atticGrid } from './attic';
+import { ATTIC_CORNER_GAP, ATTIC_EDGE_INSERT, ATTIC_EDGE_W, atticGrid } from './attic';
 
 const base = { width: 800, length: 1000, kneeLeft: 100, kneeRight: 100, pitch: 45, collarHeight: undefined };
 const total = (r: ReturnType<typeof atticRoof>) => r.faces.reduce((s, f) => s + f.areaM2, 0);
@@ -238,21 +238,26 @@ describe('styk profili przy narożnikach i koszach', () => {
   const roof = atticGrid(a).roof!;
   const W = roof.profileW;
 
-  it('profile poprzeczne nie przechodzą przez profil wzdłuż krokwi narożnej – kończą się na jego boku, pod kątem', () => {
+  it('wzdłuż krokwi narożnej biegnie profil przyścienny UD, profile poprzeczne wchodzą w niego końcami pod kątem', () => {
+    // CD wzdłuż krokwi narożnej nie miałby czym trzymać końców – jak na ścianie, trzyma je UD
+    expect(roof.lineEdge).toBe(atticGrid(a).frame.edge);
+    expect(roof.lineW).toBe(ATTIC_EDGE_W);
+    const END = ATTIC_CORNER_GAP + ATTIC_EDGE_INSERT;
     let ends = 0;
     for (const [fi, g] of roof.faces.entries()) {
       const lines = roof.lineProfiles.filter((lp) => lp.face === fi);
       for (const l of g.cd) {
         const pts = corners({ t: l.t0, s: l.s }, { t: l.t1, s: l.s }, W, l.cut0, l.cut1);
-        // żaden róg odcinka nie leży w pasie profilu wzdłuż linii (bok dalszy: odstęp + szerokość)
-        for (const lp of lines) for (const x of pts) expect(dist(g.face, lp.line, x)).toBeGreaterThan(ATTIC_CORNER_GAP + W - 0.01);
+        // żaden róg odcinka nie wychodzi poza środnik UD (nie przechodzi przez profil ani przez linię narożnika)
+        for (const lp of lines) for (const x of pts) expect(dist(g.face, lp.line, x)).toBeGreaterThan(END - 0.01);
         for (const [kind, cut, X] of [[l.end0, l.cut0, { t: l.t0, s: l.s }], [l.end1, l.cut1, { t: l.t1, s: l.s }]] as const) {
           if (kind !== 'hip') continue;
           ends++;
-          // koniec cięty równolegle do linii narożnika: oba rogi tak samo daleko od niej, na boku profilu
+          // koniec cięty równolegle do linii narożnika, wsunięty w UD: między środnikiem a krawędzią półki
           expect(cut).toBeDefined();
           const near = Math.min(...lines.map((lp) => dist(g.face, lp.line, X)));
-          expect(near).toBeCloseTo(ATTIC_CORNER_GAP + W, 3);
+          expect(near).toBeCloseTo(END, 3);
+          expect(near).toBeLessThan(ATTIC_CORNER_GAP + ATTIC_EDGE_W);
         }
       }
     }
@@ -260,35 +265,45 @@ describe('styk profili przy narożnikach i koszach', () => {
   });
 
   it('profile wzdłuż krokwi narożnej: 1 cm od linii, na szczycie połaci narożnej stykają się na ucios', () => {
+    const LW = roof.lineW;
     expect(roof.lineProfiles).toHaveLength(8);
     const hip0 = roof.roof.faces.findIndex((f) => f.key === 'hip0');
     const f = roof.roof.faces[hip0];
     const [x, y] = roof.lineProfiles.filter((lp) => lp.face === hip0);
     for (const lp of [x, y]) {
-      expect(dist(f, lp.line, lp.a)).toBeCloseTo(ATTIC_CORNER_GAP + W / 2, 3);
-      expect(dist(f, lp.line, lp.b)).toBeCloseTo(ATTIC_CORNER_GAP + W / 2, 3);
+      expect(dist(f, lp.line, lp.a)).toBeCloseTo(ATTIC_CORNER_GAP + LW / 2, 3);
+      expect(dist(f, lp.line, lp.b)).toBeCloseTo(ATTIC_CORNER_GAP + LW / 2, 3);
       // krótszy niż linia narożnika nie jest potrzebny: długość cięcia zbliżona do linii, nie dłuższa o więcej niż ucios
       expect(Math.abs(lp.len - lp.line.len)).toBeLessThan(15);
     }
     // wspólny szczyt: rogi końców obu profili pokrywają się (ucios po dwusiecznej), osie się nie krzyżują
     const top = (lp: typeof x) => (lp.a.s > lp.b.s ? { X: lp.a, cut: lp.cutA } : { X: lp.b, cut: lp.cutB });
-    const cx = corners(top(x).X, top(x).X === x.a ? x.b : x.a, W, top(x).cut, 0).slice(0, 2);
-    const cy = corners(top(y).X, top(y).X === y.a ? y.b : y.a, W, top(y).cut, 0).slice(0, 2);
+    const cx = corners(top(x).X, top(x).X === x.a ? x.b : x.a, LW, top(x).cut, 0).slice(0, 2);
+    const cy = corners(top(y).X, top(y).X === y.a ? y.b : y.a, LW, top(y).cut, 0).slice(0, 2);
     for (const p of cx) expect(Math.min(...cy.map((q) => Math.hypot(p.t - q.t, p.s - q.s)))).toBeLessThan(0.01);
   });
 
-  it('zestawienie: profile liczone długością cięcia, krótsze niż przed poprawką (bez przechodzenia przez narożnik)', () => {
+  it('zestawienie: CD długością cięcia, UD także wzdłuż krokwi narożnych, bez wkrętów na końcach w UD', () => {
     const r = atticRequirement(a);
-    const got = (r.req.pieces[r.grid.profile] ?? []).reduce((s, x) => s + x, 0);
+    const sum = (id: string) => (r.req.pieces[id] ?? []).reduce((s, x) => s + x, 0);
     const cd = roof.faces.flatMap((g) => g.cd).reduce((s, l) => s + mitredLength(l.t1 - l.t0, W, l.cut0, l.cut1), 0) / 100;
     const along = roof.lineProfiles.reduce((s, l) => s + l.len, 0) / 100;
-    expect(got).toBeCloseTo(cd + along, 1);
-    // odcinki do samej linii narożnika (stare wyliczenie) byłyby dłuższe
-    const old = roof.faces.reduce((s, g) => s + faceCdLines(g.face, r.grid.cdSpacing, 10, 100, false).reduce((t, l) => t + l.t1 - l.t0, 0), 0) / 100;
-    expect(cd).toBeLessThan(old);
-    // koniec każdego odcinka przy narożniku przykręcony 2 wkrętami
-    const ends = roof.faces.flatMap((g) => g.cd).reduce((n, l) => n + [l.end0, l.end1].filter((k) => k === 'hip').length, 0);
-    expect(r.req.counts.LN9).toBeGreaterThanOrEqual(2 * ends);
+    // profil rusztu tylko w poprzek krokwi; wzdłuż krokwi narożnych profil przyścienny (obwód ścian + 8 odcinków)
+    expect(sum(r.grid.profile)).toBeCloseTo(cd, 1);
+    expect(sum(roof.lineEdge!)).toBeCloseTo(r.perimeterM + along, 1);
+    expect(along).toBeGreaterThan(8 * 6.5);
+    // osie odcinków kończą się przed linią narożnika (stare wyliczenie: do samej linii)
+    const old = roof.faces.reduce((s, g) => s + faceCdLines(g.face, r.grid.cdSpacing, 10, 100, false).reduce((t, l) => t + l.t1 - l.t0, 0), 0);
+    expect(roof.faces.flatMap((g) => g.cd).reduce((t, l) => t + l.t1 - l.t0, 0)).toBeLessThan(old);
+    // wieszaki: na profilach poprzecznych i na UD wzdłuż krokwi narożnych
+    expect(r.hangers).toBe(roof.faces.flatMap((g) => g.cd).reduce((n, l) => n + l.fix.length, 0) + roof.lineProfiles.reduce((n, l) => n + l.fix.length, 0));
+    // system bez profilu przyściennego: wzdłuż krokwi narożnej profil rusztu, końce dochodzą do jego boku i są przykręcone
+    const plain = allCeilingSystems().find((x) => x.atticFrame && !x.atticFrame.edge && !x.atticFrame.carrier && x.atticFrame.mount !== 'between');
+    if (plain) {
+      const rp = atticGrid(createAttic({ ...base, ends: ['hip', 'hip'], systemId: plain.id, woolUnder: 0 }), plain).roof!;
+      expect(rp.lineEdge).toBeUndefined();
+      expect(rp.lineW).toBe(rp.profileW);
+    }
   });
 
   it('kosz: ruszty obu połaci cofnięte od linii, dwa profile na skosie stykają się w kalenicy dobudówki', () => {
@@ -298,7 +313,7 @@ describe('styk profili przy narożnikach i koszach', () => {
     const valleys = rb.lineProfiles.filter((lp) => lp.line.kind === 'valley');
     expect(valleys).toHaveLength(4);
     // dalej od linii niż przy narożniku dachu (krawędź wystająca do wnętrza)
-    for (const lp of valleys) expect(dist(rb.roof.faces[lp.face], lp.line, lp.a)).toBeGreaterThan(ATTIC_CORNER_GAP + rb.profileW / 2 + 1);
+    for (const lp of valleys) expect(dist(rb.roof.faces[lp.face], lp.line, lp.a)).toBeGreaterThan(ATTIC_CORNER_GAP + rb.lineW / 2 + 1);
     const [v0, v1] = valleys.filter((lp) => lp.face === left);
     // pełna długość kosza, a nie urwany kawałek; końce spotykają się w jednym punkcie
     expect(v0.len).toBeGreaterThan(v0.line.len - 1);
