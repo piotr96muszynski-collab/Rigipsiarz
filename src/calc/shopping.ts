@@ -37,7 +37,7 @@ const PURPOSES: [RegExp, string][] = [
   [/^ATLAS_GTA/, 'wygładza zaszpachlowane spoiny'],
   [/^TASMA_USZ/, 'pod profile przy murze i podłodze – wycisza'],
   [/^TASMA_ROZDZ/, 'styk ze ścianą i sufitem, żeby nie pękało'],
-  [/^(TASMA_NAR|NOCOAT|TUFF_(UNO|ORIGINAL|MEDIUM))/, 'chroni narożniki przed obiciem i pęknięciem'],
+  [/^(TASMA_NAR|TASMA_COMFORT|NOCOAT|TUFF_(UNO|ORIGINAL|MEDIUM))/, 'chroni narożniki przed obiciem i pęknięciem'],
   [/^NAROZNIK_WEWN/, 'kąty wewnętrzne, żeby nie pękały'],
   [/^NAROZNIK/, 'chroni narożniki przed obiciem'],
   [/^(TASMA_(SPOIN|KURT|NIDA|NORGIPS|TUFF|AQ))/, 'w masę na spoiny, żeby nie pękały'],
