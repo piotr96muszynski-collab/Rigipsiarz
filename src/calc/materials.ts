@@ -1498,7 +1498,7 @@ function perM2(req: Requirement, area: number): ConsumptionLine[] {
   }
   for (const [id, v] of boards) out.push({ key: `board:${id}`, name: boardById(id).name, qty: v / area, unit: 'm²' });
   for (const [pid, pieces] of Object.entries(req.pieces))
-    out.push({ key: pid, name: PRODUCTS[pid].name, qty: pieces.reduce((a, b) => a + b, 0) / area, unit: 'mb' });
+    out.push({ key: pid, name: profileName(PRODUCTS[pid].name, req.maker ? new Set([req.maker]) : undefined), qty: pieces.reduce((a, b) => a + b, 0) / area, unit: 'mb' });
   const simple: [Record<string, number>, Unit][] = [
     [req.counts, 'szt.'],
     [req.meters, 'mb'],
