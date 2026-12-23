@@ -26,6 +26,10 @@ import { useBack, useExitHint } from './back';
 import { useImmersive } from './fullscreen';
 import { useHistory } from './useHistory';
 import { withLiningBacking } from '../model/backing';
+import { refreshAutoName } from './projectName';
+
+/** Po każdej zmianie: mur za okładziną i nazwa domyślna zgodna z wymiarami */
+const normalizeProject = (p: Project) => refreshAutoName(withLiningBacking(p));
 import { fmtNum } from './wallStyle';
 import { SaveFileSheet } from './ProjectFile';
 import { backupFile, mergeCustomSystems, mergePrices, projectFile, type ProjectFile } from '../storage/projectFile';
@@ -137,7 +141,7 @@ export function App() {
   };
   const rename = async (p: Project, name: string) => {
     const latest = (await getProject(p.id)) ?? p;
-    await saveProject({ ...latest, name, updatedAt: Date.now() });
+    await saveProject({ ...latest, name, autoName: false, updatedAt: Date.now() });
     await refresh();
   };
 
@@ -281,7 +285,7 @@ function ProjectView({
   onDelete: () => void;
   onSaveFile: (p: Project) => void;
 }) {
-  const { project, update, commit, undo, redo, canUndo, canRedo } = useHistory(initial, withLiningBacking);
+  const { project, update, commit, undo, redo, canUndo, canRedo } = useHistory(initial, normalizeProject);
   const [startTab] = useState<Tab>(initial.walls.length + initial.ceilings.length + (initial.attics?.length ?? 0) ? 'list' : 'plan');
   const [tab, setTab] = useState<Tab>(() => {
     const r = loadResume();
@@ -381,7 +385,13 @@ function ProjectView({
         <input
           className="title-input"
           value={project.name}
-          onChange={(e) => update((d) => void (d.name = e.target.value))}
+          onChange={(e) =>
+            update((d) => {
+              d.name = e.target.value;
+              // nazwa wpisana ręcznie zostaje – nie zmienia się już razem z wymiarami
+              d.autoName = false;
+            })
+          }
           aria-label="Nazwa projektu"
         />
         <div className="topbar-actions">

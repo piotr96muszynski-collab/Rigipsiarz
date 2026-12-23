@@ -48,6 +48,8 @@ interface Props {
   zoom?: { seq: number; factor: number };
   /** Wysokość (px) zasłonięta od dołu przez panel – plan przesuwa się, żeby zaznaczenie było widać */
   insetBottom?: number;
+  /** Miejsce zajęte z lewej (pasek kafli na komputerze), px */
+  insetLeft?: number;
   /** Warstwa, do której trafiają rysowane ściany */
   layer?: 'existing' | 'new';
   /** Tryb zaznaczania kilku ścian: dotknięcie dodaje/odejmuje ścianę */
@@ -98,7 +100,7 @@ const DRAG_PX = 7;
 export const LONG_PRESS_MS = 500;
 
 export function PlanCanvas(props: Props) {
-  const { project, update, commit, tool, selection, setSelection, fitSignal, zoom, onMessage, insetBottom = 0, layer = 'new', multi = false, onEditLength, onContextMenu, onDragStart } = props;
+  const { project, update, commit, tool, selection, setSelection, fitSignal, zoom, onMessage, insetBottom = 0, insetLeft = 0, layer = 'new', multi = false, onEditLength, onContextMenu, onDragStart } = props;
   const svgRef = useRef<SVGSVGElement>(null);
   const [size, setSize] = useState({ w: 800, h: 600 });
   const [view, setView] = useState<View>({ ox: -100, oy: -100, z: 1.2 });
@@ -178,16 +180,18 @@ export function PlanCanvas(props: Props) {
     const b = bbox(pts);
     // miejsce na pasek narzędzi u góry i panel/podsumowanie u dołu
     const padX = 70;
+    const padLeft = padX + insetLeft;
     const padTop = 90;
     const padBottom = 80 + insetBottom;
     const z = Math.min(
-      (w - padX * 2) / Math.max(b.maxX - b.minX, 100),
+      (w - padLeft - padX) / Math.max(b.maxX - b.minX, 100),
       (h - padTop - padBottom) / Math.max(b.maxY - b.minY, 100),
       6,
     );
     const cyScreen = padTop + (h - padTop - padBottom) / 2;
-    setView({ ox: (b.minX + b.maxX) / 2 - w / z / 2, oy: (b.minY + b.maxY) / 2 - cyScreen / z, z });
-  }, [project, size, insetBottom]);
+    const cxScreen = padLeft + (w - padLeft - padX) / 2;
+    setView({ ox: (b.minX + b.maxX) / 2 - cxScreen / z, oy: (b.minY + b.maxY) / 2 - cyScreen / z, z });
+  }, [project, size, insetBottom, insetLeft]);
 
   useEffect(() => {
     fit();

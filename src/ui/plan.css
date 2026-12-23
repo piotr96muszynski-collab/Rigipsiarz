@@ -371,3 +371,85 @@
   min-height: var(--tap);
   width: auto;
 }
+
+/* Komputer: kafle „Dodaj” stale z lewej strony planu – te same nazwy i rysunki co na telefonie */
+.pl-palette {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  bottom: 10px;
+  width: 212px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  align-self: flex-start;
+  max-height: max-content;
+  padding: 6px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 8px rgb(21 25 29 / 16%);
+}
+.pl-pal-head {
+  margin: 8px 8px 2px;
+  color: var(--muted);
+  font: 600 0.75rem/1 var(--font);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+.pl-pal-btn {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  font: 600 0.95rem/1.15 var(--font);
+  text-align: left;
+  cursor: pointer;
+}
+.pl-pal-btn > span {
+  flex: 1;
+  min-width: 0;
+}
+.pl-pal-btn > svg {
+  flex: none;
+  width: 34px;
+  height: 29px;
+}
+.pl-pal-select > svg {
+  width: 22px;
+  height: 22px;
+  margin: 0 6px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.9;
+  stroke-linejoin: round;
+}
+.pl-pal-btn kbd {
+  flex: none;
+  min-width: 20px;
+  text-align: center;
+  opacity: 0.6;
+}
+.pl-pal-btn:hover:not(.on) {
+  background: var(--surface-2);
+}
+.pl-pal-btn.on {
+  background: var(--sel);
+  color: var(--sel-ink);
+}
+.pl-pal-btn:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+/* napis i przyciski nad planem zaczynają się za paskiem kafli */
+.plan-layout.wide .plan-top {
+  top: 10px;
+  left: 234px;
+}

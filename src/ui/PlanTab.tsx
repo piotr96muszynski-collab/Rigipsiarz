@@ -18,7 +18,7 @@ import { fmtMeters } from './useLaser';
 import { fmtCm, fmtNum } from './wallStyle';
 import { ONE_SHOT, planStatus, type Layer } from './planStatus';
 import { ShopSummary } from './ShopSummary';
-import { AddSheet, ListBar, ListSheet, PlanList, type AddChoice } from './PlanAdd';
+import { AddSheet, choiceForKey, ListBar, ListSheet, PlanList, ToolPalette, type AddChoice } from './PlanAdd';
 import './plan.css';
 
 interface Props {
@@ -32,50 +32,6 @@ interface Props {
   /** Przejście do listy zakupów (telefon) */
   onShowList: () => void;
 }
-
-const TOOLS: { id: Tool; label: string; icon: React.ReactNode }[] = [
-  {
-    id: 'select',
-    label: 'Wybierz',
-    icon: <path d="M6 3l12 9-5.5 1L15 20l-2.5 1-2.5-7L6 18z" />,
-  },
-  {
-    id: 'wall',
-    label: 'Ściana',
-    icon: <path d="M3 17L17 3l4 4L7 21H3z" />,
-  },
-  {
-    id: 'room',
-    label: 'Pokój',
-    icon: <rect x="4" y="4" width="16" height="16" rx="1" />,
-  },
-  {
-    id: 'door',
-    label: 'Drzwi',
-    icon: <path d="M5 20h14M7 20V4h10v16M14 12h.01" />,
-  },
-  {
-    id: 'window',
-    label: 'Okno',
-    icon: <path d="M4 4h16v16H4zM12 4v16M4 12h16" />,
-  },
-  {
-    id: 'ceiling',
-    label: 'Sufit',
-    icon: <path d="M3 8h18M6 8v3M12 8v3M18 8v3M3 4h18" />,
-  },
-  {
-    id: 'attic',
-    label: 'Poddasze',
-    icon: <path d="M3 13l9-8 9 8M6 11v8h12v-8M9 14h6" />,
-  },
-];
-
-/** Warstwy na komputerze (na telefonie wybiera je kafel „Dodaj”) */
-const LAYERS: { id: Layer; label: string }[] = [
-  { id: 'new', label: 'Ściany z płyt' },
-  { id: 'existing', label: 'Mury, które stoją' },
-];
 
 export interface FullscreenControl {
   on: boolean;
@@ -316,6 +272,8 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
   removeRef.current = removeSelected;
   const selectAllRef = useRef(selectAllWalls);
   selectAllRef.current = selectAllWalls;
+  const pickRef = useRef(pickAdd);
+  pickRef.current = pickAdd;
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
@@ -332,9 +290,10 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
         removeRef.current();
         return;
       }
-      const map: Record<string, Tool> = { v: 'select', '1': 'select', w: 'wall', '2': 'wall', r: 'room', '3': 'room', d: 'door', '4': 'door', o: 'window', '5': 'window', s: 'ceiling', '6': 'ceiling' };
-      const next = map[e.key.toLowerCase()];
-      if (next) setTool(next);
+      // te same skróty co na pasku „Dodaj” po lewej (litera albo cyfra wg kolejności)
+      const next = choiceForKey(e.key);
+      if (next === 'select') setTool('select');
+      else if (next) pickRef.current(next);
       if (e.key === 'f') setFitSignal((x) => x + 1);
     };
     window.addEventListener('keydown', onKey);
@@ -394,6 +353,7 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
           fitSignal={fitSignal}
           zoom={zoom}
           insetBottom={sheetH}
+          insetLeft={wide ? 224 : 0}
           layer={layer}
           multi={multi}
           onMessage={onMessage}
@@ -431,24 +391,7 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
           />
         )}
 
-        {wide && (
-          <div className="plan-toolbar" role="toolbar" aria-label="Narzędzia planu">
-            {TOOLS.map((t) => (
-              <button
-                key={t.id}
-                className={tool === t.id ? 'on' : ''}
-                aria-pressed={tool === t.id}
-                onClick={() => setTool(t.id)}
-                title={t.label}
-              >
-                <svg viewBox="0 0 24 24" aria-hidden>
-                  {t.icon}
-                </svg>
-                <span>{t.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
+        {wide && <ToolPalette tool={tool} layer={layer} onSelect={finishTool} onPick={pickAdd} />}
 
         <div className="plan-view-btns">
           {fullscreen && (
@@ -508,25 +451,6 @@ export function PlanTab({ project, calc, update, commit, wide, onShowList, fulls
                   Gotowe
                 </button>
               )}
-            </div>
-          )}
-          {wide && (
-            <div className="plan-layer" role="radiogroup" aria-label="Co rysujesz">
-              {LAYERS.map((l) => (
-                <button
-                  key={l.id}
-                  role="radio"
-                  aria-checked={layer === l.id}
-                  className={`${layer === l.id ? 'on' : ''} layer-${l.id}`}
-                  onClick={() => {
-                    setLayer(l.id);
-                    if (tool !== 'wall' && tool !== 'room') setTool('wall');
-                  }}
-                >
-                  <i aria-hidden />
-                  {l.label}
-                </button>
-              ))}
             </div>
           )}
           {showDefaults && (
@@ -746,7 +670,7 @@ function Inspector({
           <summary>Skróty klawiszowe</summary>
           <ul className="shortcuts muted small">
           <li>
-            <kbd>W</kbd> ściana · <kbd>R</kbd> pokój · <kbd>D</kbd> drzwi · <kbd>O</kbd> okno · <kbd>S</kbd> sufit · <kbd>V</kbd> wybierz
+            Litery przy kaflach po lewej (<kbd>W</kbd> ściana z płyt, <kbd>M</kbd> mur…) albo cyfry <kbd>1</kbd>–<kbd>9</kbd> po kolei · <kbd>V</kbd> wybierz
           </li>
           <li>
             <kbd>Shift</kbd> + klik – kilka ścian · <kbd>Ctrl</kbd> + <kbd>A</kbd> wszystkie ściany · <kbd>Del</kbd> usuń · <kbd>Esc</kbd> przerwij · <kbd>F</kbd> cały plan · kółko myszy – powiększenie · prawy przycisk – menu (przeciągnięcie przesuwa plan)

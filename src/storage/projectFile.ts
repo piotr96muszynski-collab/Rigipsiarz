@@ -222,7 +222,7 @@ export function planBackupRestore(file: ProjectFile, local: Project[]): BackupPl
 
 /** Kopia projektu z pliku obok istniejącego: nowe id i dopisek w nazwie */
 export function asImportedCopy(p: Project, now = Date.now()): Project {
-  return { ...structuredClone(p), id: uid(), name: `${p.name} (z pliku)`, createdAt: now, updatedAt: now };
+  return { ...structuredClone(p), id: uid(), name: `${p.name} (z pliku)`, autoName: false, createdAt: now, updatedAt: now };
 }
 
 /** Dokłada systemy własne z pliku, których tu brakuje (po id); istniejących nie zmienia */

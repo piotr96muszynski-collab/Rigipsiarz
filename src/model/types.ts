@@ -264,6 +264,11 @@ export interface JointFinishOverride {
 export interface Project {
   id: Id;
   name: string;
+  /**
+   * Nazwę nadała aplikacja („Pokój 3,6 × 4,2”) – zmienia się razem z wymiarami na planie.
+   * false = nazwa wpisana ręcznie. Brak = projekt sprzed znacznika (rozpoznajemy po wzorze nazwy).
+   */
+  autoName?: boolean;
   createdAt: number;
   updatedAt: number;
   nodes: PlanNode[];
