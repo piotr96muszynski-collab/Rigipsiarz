@@ -47,7 +47,7 @@ export function atticRequirement(
   sys: CeilingSystem = ceilingSystemById(a.systemId),
   fin: FinishingSettings = resolveFinishing(),
 ): AtticResult {
-  const req = emptyReq();
+  const req = emptyReq(sys.maker ?? 'rigips');
   const grid = atticGrid(a, sys);
   // dach z narożnikami lub koszami: płaszczyzny o dowolnym obrysie
   if (grid.roof) return atticRoofRequirement(a, sys, fin, { ...grid, roof: grid.roof });

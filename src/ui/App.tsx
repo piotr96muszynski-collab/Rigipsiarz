@@ -5,7 +5,7 @@ import { BoardLengthField } from './BoardLengthField';
 import { ProfileLengthsField } from './ProfileLengthsField';
 import { appProfileLengths, setAppProfileLengths, setProjectProfileLengths, type AppProfileLengths } from '../calc/profileLength';
 import { PRODUCT_ALIASES, customSystems, setCustomSystems, type CustomCatalog } from '../catalog/rigips';
-import { createProject, duplicateProject, sampleProject } from '../model/factory';
+import { duplicateProject } from '../model/factory';
 import { migrateKeys, type PriceBook } from '../model/prices';
 import type { Project } from '../model/types';
 import { deleteProject, getKV, getProject, listProjects, requestPersistence, saveProject, setKV } from '../storage/db';
@@ -14,12 +14,12 @@ import { DrawingsPanel } from './DrawingsPanel';
 import { ElementsPanel } from './ElementsPanel';
 import { FinishingPanel } from './FinishingPanel';
 import { PlanTab } from './PlanTab';
-import { ProjectList, UndoToast } from './ProjectList';
+import { UndoToast } from './ProjectList';
 import { LaserButton } from './LaserButton';
 import { BACK_ICON, NavIcon, SETTINGS_ICON, StageBar, ViewSwitch } from './StageNav';
 import { SUBVIEWS, stageOf, stagesFor, viewForStage, type StageId, type Tab } from './stages';
 import { LaserDiagnostics } from './LaserDiagnostics';
-import { QuickForm } from './QuickForm';
+import { APP_BOARD_HINT, Home } from './Home';
 import { ShoppingList } from './ShoppingList';
 import { WoolSettings } from './WoolField';
 import { UpdatePrompt } from './UpdatePrompt';
@@ -31,7 +31,7 @@ import { useHistory } from './useHistory';
 import { withLiningBacking } from '../model/backing';
 import { fmtNum } from './wallStyle';
 import { DimInput } from './DimInput';
-import { BackupNote, OpenFileTile, SaveFileSheet } from './ProjectFile';
+import { SaveFileSheet } from './ProjectFile';
 import { backupFile, mergeCustomSystems, mergePrices, projectFile, type ProjectFile } from '../storage/projectFile';
 import { BUILD_INFO, versionLabel } from '../app/version';
 import { maxCeilingHeight } from '../calc/ceilingLevels';
@@ -246,123 +246,6 @@ function ExitHint() {
     </div>
   );
 }
-
-function Home({
-  projects,
-  quick,
-  setQuick,
-  onOpen,
-  onSelect,
-  onDelete,
-  onDuplicate,
-  onRename,
-  onSaveFile,
-  onBackup,
-  lastBackup,
-  onImport,
-  onOpenCatalog,
-  appBoardLen,
-  setAppBoardLen,
-  appProfileLen,
-  setAppProfileLen,
-}: {
-  projects: Project[] | null;
-  onOpenCatalog: () => void;
-  appBoardLen: BoardLengthPref;
-  setAppBoardLen: (v: BoardLengthPref) => void;
-  appProfileLen: AppProfileLengths;
-  setAppProfileLen: (v: AppProfileLengths) => void;
-  quick: boolean;
-  setQuick: (v: boolean) => void;
-  onOpen: (p: Project) => void;
-  onSelect: (id: string) => void;
-  onDelete: (p: Project) => void;
-  onDuplicate: (p: Project) => void;
-  onRename: (p: Project, name: string) => void;
-  onSaveFile: (p: Project) => void;
-  onBackup: () => void;
-  lastBackup: number | undefined;
-  onImport: (file: ProjectFile, save: Project[]) => Promise<void>;
-}) {
-  useBack(quick, () => setQuick(false));
-  return (
-    <main className="home">
-      <header className="home-head">
-        <div className="brand">
-          <span className="logo" aria-hidden>
-            <svg viewBox="0 0 32 32">
-              <rect x="3" y="5" width="26" height="22" rx="3" fill="none" stroke="currentColor" strokeWidth="2.5" />
-              <path d="M11 5v22M21 5v22" stroke="currentColor" strokeWidth="2.5" />
-            </svg>
-          </span>
-          <div>
-            <h1>Rigipsiarz</h1>
-            <p className="muted small">Planer suchej zabudowy · działa bez internetu</p>
-          </div>
-        </div>
-        <LaserButton />
-      </header>
-
-      {quick ? (
-        <QuickForm onCreate={onOpen} onCancel={() => setQuick(false)} />
-      ) : (
-        <div className="start-actions">
-          <button className="tile primary" onClick={() => setQuick(true)}>
-            <strong>Szybkie wyliczenie</strong>
-            <span>Wpisz wymiary ściany, pomieszczenia, sufitu lub poddasza</span>
-          </button>
-          <button className="tile" onClick={() => onOpen(createProject())}>
-            <strong>Nowy projekt</strong>
-            <span>Pusty projekt, elementy dodasz ręcznie</span>
-          </button>
-          <button className="tile" onClick={onOpenCatalog}>
-            <strong>Katalog systemów</strong>
-            <span>Ściany, sufity i poddasza: Rigips, Knauf, Norgips, Siniat i ATLAS M-System 3G. Zużycie na m², systemy własne</span>
-          </button>
-          <OpenFileTile local={projects ?? []} onOpen={onOpen} onSelect={onSelect} onImport={onImport} />
-        </div>
-      )}
-
-      <section className="projects">
-        <h2>Twoje projekty</h2>
-        {projects === null ? (
-          <p className="muted">Wczytywanie…</p>
-        ) : projects.length === 0 ? (
-          <div className="empty">
-            <p>Nie masz jeszcze projektów. Projekty zapisują się tylko na tym urządzeniu – projekt z innego telefonu lub komputera wczytasz przez „Otwórz z pliku”.</p>
-            <button className="btn" onClick={() => onOpen(sampleProject())}>
-              Otwórz projekt przykładowy
-            </button>
-          </div>
-        ) : (
-          <>
-            <ProjectList projects={projects} onSelect={onSelect} onDelete={onDelete} onDuplicate={onDuplicate} onRename={onRename} onSaveFile={onSaveFile} />
-            <BackupNote lastBackup={lastBackup} onBackup={onBackup} />
-          </>
-        )}
-      </section>
-
-      <section className="card home-settings">
-        <BoardLengthField
-          label="Długość płyt"
-          value={appBoardLen}
-          onChange={(v) => setAppBoardLen(v ?? 'auto')}
-          hint={APP_BOARD_HINT}
-        />
-        <ProfileLengthsField value={appProfileLen} onChange={setAppProfileLen} />
-        <ThemeField />
-      </section>
-
-      <p className="home-foot small">
-        <a href="#dalmierz">Dalmierz Bluetooth – diagnostyka</a>
-      </p>
-      <AppVersion />
-    </main>
-  );
-}
-
-const APP_BOARD_HINT =
-  'Arkusze tej długości idą do układu płyt, rysunków, 3D i listy zakupów. Auto – najkrótszy arkusz nie niższy od ściany. Gdy dostawka wyszłaby węższa niż 30 cm, pełny arkusz jest skracany.';
 
 function ProjectView({
   initial,

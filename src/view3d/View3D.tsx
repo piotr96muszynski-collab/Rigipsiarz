@@ -34,12 +34,12 @@ const FRAME_COLORS: Record<string, number> = {
 };
 
 const LAYERS: { id: Layer3D; label: string }[] = [
-  { id: 'existing', label: 'Istniejące ściany' },
-  { id: 'rafters', label: 'Krokwie i jętki' },
+  { id: 'existing', label: 'Mur' },
+  { id: 'rafters', label: 'Krokwie' },
   { id: 'wallBoards', label: 'Płyty ścian' },
-  { id: 'wallFrame', label: 'Ruszt i łączniki ścian' },
+  { id: 'wallFrame', label: 'Ruszt ścian' },
   { id: 'ceilingBoards', label: 'Płyty sufitu' },
-  { id: 'ceilingFrame', label: 'Ruszt i łączniki sufitu' },
+  { id: 'ceilingFrame', label: 'Ruszt sufitu' },
 ];
 
 type Visibility = Record<Layer3D, boolean>;
@@ -568,12 +568,6 @@ export default function View3D({ project, calc, fullscreen }: { project: Project
             {l.label}
           </label>
         ))}
-        <button
-          className="chip"
-          onClick={() => setVis((v) => ({ ...v, wallBoards: !v.wallBoards, ceilingBoards: !v.wallBoards }))}
-        >
-          {vis.wallBoards ? 'Pokaż sam ruszt' : 'Pokaż płyty'}
-        </button>
         <button
           className="chip"
           onClick={() => {
