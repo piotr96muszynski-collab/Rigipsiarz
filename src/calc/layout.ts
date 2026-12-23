@@ -175,6 +175,8 @@ export interface BoardFace {
 export interface WallLayout {
   L: number;
   H: number;
+  /** początek rusztu (koniec profilu UW przy węźle a), m od węzła a – od niego mierzy się osie słupków */
+  frameStart: number;
   spacing: number;
   profile: number;
   /** rodzaj rusztu z karty systemu */
@@ -544,6 +546,7 @@ export function wallLayout(p: Project, w: Wall, j: WallJunctions, m: ContactMode
   return {
     L,
     H,
+    frameStart: f0,
     spacing: s,
     profile: sys.profile,
     frame,
