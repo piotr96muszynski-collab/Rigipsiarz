@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateProject, ceilingGrid, cutPieces, wallRequirement } from './materials';
+import { calculateProject, ceilingGrid, cutPieces, unitLabel, wallRequirement } from './materials';
 import { createCeiling, createOpening, createProject, createWall, uid } from '../model/factory';
 import { analyzeJunctions } from '../geometry/geometry';
 import type { Project } from '../model/types';
@@ -26,6 +26,11 @@ describe('rozkrój profili', () => {
     expect(r.bars).toHaveLength(3);
   });
   it('dobiera najkrótszy pasujący profil dla długich elementów', () => {
+    // krótkie docinki idą z długości, którą i tak kupujemy (6 × 2,75 m), a nie z jednej sztuki 3,0 m
+    const mixed = cutPieces([2.75, 2.75, 2.75, 2.75, 2.75, 2.75, 0.7, 0.7], [3, 2.6, 2.75, 3.5, 4]);
+    expect(mixed.bars.map((b) => b.stock)).toEqual([2.75, 2.75, 2.75, 2.75, 2.75, 2.75, 2.75]);
+    // same krótkie elementy – jak dotąd z długości domyślnej
+    expect(cutPieces([0.7, 0.7], [3, 2.6, 2.75, 3.5, 4]).bars.map((b) => b.stock)).toEqual([3]);
     const r = cutPieces([2.55], [3, 2.6, 2.75, 3.5, 4]);
     expect(r.bars[0].stock).toBe(2.6);
   });
@@ -222,5 +227,14 @@ describe('narożnik ścian różnej grubości', () => {
     // ciągła do zewnętrznego lica rusztu CW 50 (+2,5 cm), dochodząca do lica rusztu CW 100 (−5 cm)
     expect(uw100.reduce((a, b) => a + b, 0)).toBeCloseTo(2 * 3.025, 6);
     expect(uw50.reduce((a, b) => a + b, 0)).toBeCloseTo(2 * 2.45, 6);
+  });
+});
+
+describe('unitLabel', () => {
+  it('odmienia worek i rolkę przez liczbę, skróty zostawia', () => {
+    expect([1, 2, 4, 5, 12, 22, 25].map((n) => unitLabel(n, 'worek'))).toEqual(['worek', 'worki', 'worki', 'worków', 'worków', 'worki', 'worków']);
+    expect([1, 3, 5, 14, 23].map((n) => unitLabel(n, 'rolka'))).toEqual(['rolka', 'rolki', 'rolek', 'rolek', 'rolki']);
+    expect(unitLabel(7, 'opak.')).toBe('opak.');
+    expect(unitLabel(3, 'szt.')).toBe('szt.');
   });
 });

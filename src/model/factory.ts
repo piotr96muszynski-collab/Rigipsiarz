@@ -158,14 +158,21 @@ export interface QuickInput {
   windows: number;
 }
 
+/** Ile drzwi i okien faktycznie trafiło do projektu z szybkiego wyliczenia (reszta nie zmieściła się na ścianach) */
+export function placedOpenings(p: Project): { doors: number; windows: number } {
+  const all = p.walls.flatMap((w) => w.openings);
+  return { doors: all.filter((o) => o.kind === 'door').length, windows: all.filter((o) => o.kind === 'window').length };
+}
+
 /** Szybkie wyliczenie: pojedyncza ściana, pomieszczenie (4 ściany + opcjonalny sufit) albo sam sufit */
 export function quickProject(q: QuickInput): Project {
+  const m = (cm: number) => String(cm / 100).replace('.', ',');
   const label =
     q.mode === 'wall'
-      ? `Ściana ${q.length / 100} m × ${q.height / 100} m`
+      ? `Ściana ${m(q.length)} m × ${m(q.height)} m`
       : q.mode === 'room'
-        ? `Pomieszczenie ${q.width / 100}×${q.length / 100} m, wys. ${q.height / 100} m`
-        : `Sufit ${q.width / 100}×${q.length / 100} m`;
+        ? `Pomieszczenie ${m(q.width)}×${m(q.length)} m, wys. ${m(q.height)} m`
+        : `Sufit ${m(q.width)}×${m(q.length)} m`;
   const p = createProject(label);
   p.settings.defaultHeight = q.height;
   p.settings.defaultWallSystem = q.wallSystemId;
@@ -188,30 +195,34 @@ export function quickProject(q: QuickInput): Project {
     if (q.mode === 'room') {
       p.nodes = rect.map((pt) => ({ id: uid(), ...pt }));
       p.walls = p.nodes.map((n, i) => createWall(p, n.id, p.nodes[(i + 1) % 4].id));
-      // drzwi i okna rozdzielamy po kolei na ściany
-      let d = q.doors;
-      let win = q.windows;
-      p.walls.forEach((w, i) => {
-        const len = i % 2 === 0 ? q.length : q.width;
-        const dd = d > 0 ? 1 : 0;
-        const ww = win > 0 && (i >= 1 || q.windows > 3) ? 1 : 0;
-        d -= dd;
-        win -= ww;
-        distributeOpenings(w, len, dd, ww);
-      });
+      // drzwi i okna rozdzielamy po kolei na ściany (drzwi od ściany 1, okna od ściany 2); przy większej
+      // liczbie na jedną ścianę trafia kilka otworów – nic nie ginie, dopóki mieści się na ścianie
+      const doors = [0, 0, 0, 0];
+      const wins = [0, 0, 0, 0];
+      for (let i = 0; i < q.doors; i++) doors[i % 4]++;
+      for (let i = 0; i < q.windows; i++) wins[(i + 1) % 4]++;
+      p.walls.forEach((w, i) => distributeOpenings(w, i % 2 === 0 ? q.length : q.width, doors[i], wins[i]));
     }
     if (q.mode === 'ceiling' || q.withCeiling) p.ceilings = [createCeiling(p, rect, { slabHeight: q.height })];
   }
   return p;
 }
 
+/** Najmniejszy odstęp otworu od końca ściany i od sąsiedniego otworu w szybkim wyliczeniu, cm */
+const QUICK_OPENING_GAP = 10;
+
+/**
+ * Rozkłada otwory równo na ścianie. Gdy wszystkie się nie mieszczą, zostawia tyle, ile wejdzie
+ * (najpierw rezygnuje z okien, potem z drzwi) – zamiast po cichu pominąć wszystkie.
+ */
 function distributeOpenings(w: Wall, lengthCm: number, doors: number, windows: number) {
-  const items: Opening[] = [];
+  let items: Opening[] = [];
   for (let i = 0; i < doors; i++) items.push(createOpening('door', 0));
   for (let i = 0; i < windows; i++) items.push(createOpening('window', 0));
-  const total = items.reduce((a, o) => a + o.width, 0);
-  const gap = (lengthCm - total) / (items.length + 1);
-  if (gap < 10) return;
+  const gapOf = () => (lengthCm - items.reduce((a, o) => a + o.width, 0)) / (items.length + 1);
+  while (items.length && gapOf() < QUICK_OPENING_GAP) items = items.slice(0, -1);
+  if (!items.length) return;
+  const gap = gapOf();
   let x = gap;
   for (const o of items) {
     o.offset = Math.round(x);

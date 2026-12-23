@@ -32,7 +32,8 @@ interface Props {
 const DEFAULT_ROWS: { key: keyof FinishingSettings; label: string; use: EdgeUse; hint?: string }[] = [
   { key: 'external', label: 'Krawędzie zewnętrzne (narożniki 90°)', use: 'external' },
   { key: 'externalOdd', label: 'Krawędzie zewnętrzne pod kątem nietypowym', use: 'external' },
-  { key: 'opening', label: 'Ościeża drzwi i okien', use: 'external' },
+  { key: 'opening', label: 'Ościeża okien', use: 'external' },
+  { key: 'door', label: 'Ościeża drzwi', use: 'external', hint: 'Zwykle bez narożników – krawędź zakrywa ościeżnica. Zmień, gdy to przejście bez drzwi.' },
   { key: 'internal', label: 'Kąty wewnętrzne (L, T, X)', use: 'internal' },
   { key: 'internalOdd', label: 'Kąty wewnętrzne pod kątem nietypowym', use: 'internal' },
   { key: 'masonry', label: 'Styk z istniejącą ścianą (mur)', use: 'contact' },
@@ -43,7 +44,7 @@ const DEFAULT_ROWS: { key: keyof FinishingSettings; label: string; use: EdgeUse;
 const GROUPS: { title: string; kinds: Joint['kind'][] }[] = [
   { title: 'Połączenia ścian', kinds: ['L', 'T', 'X'] },
   { title: 'Końce ścian', kinds: ['masonry', 'free'] },
-  { title: 'Otwory', kinds: ['opening'] },
+  { title: 'Otwory', kinds: ['opening', 'door'] },
   { title: 'Strop i sufity', kinds: ['slab', 'ceiling'] },
 ];
 
@@ -78,7 +79,7 @@ export function FinishingPanel({ project, calc, update }: Props) {
 
   const title = (j: Joint) => {
     const walls = j.wallIds.map((id) => wallNo.get(id)).filter(Boolean);
-    if (j.kind === 'opening') {
+    if (j.kind === 'opening' || j.kind === 'door') {
       const o = openingOf.get(j.id.split(':').pop()!);
       return `${o?.label ?? 'Otwór'} · ściana ${o?.wall ?? '?'}`;
     }
@@ -217,7 +218,7 @@ export function FinishingPanel({ project, calc, update }: Props) {
               options={cornerTypesFor(r.use).map((t) => ({ value: t.id, label: t.name, hint: t.info }))}
               onChange={(v) => setF({ [r.key]: v })}
             />
-            <small className="hint">{cornerTypeById(f[r.key])?.info}</small>
+            <small className="hint">{r.hint ?? cornerTypeById(f[r.key])?.info}</small>
           </div>
         ))}
       </section>

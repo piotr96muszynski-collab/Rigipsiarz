@@ -139,6 +139,30 @@ describe('połączenia ścian', () => {
     expect(edgesTotal(j.outer)).toBeCloseTo(2 * (2 * 2.05 + 0.9));
   });
 
+  it('drzwi domyślnie bez narożników (krawędź zakrywa ościeżnica), okno z narożnikami', () => {
+    const p = createProject();
+    p.nodes = [
+      { id: 'a', x: 0, y: 0 },
+      { id: 'b', x: 500, y: 0 },
+    ];
+    const w = createWall(p, 'a', 'b', { id: 'w' });
+    const door = createOpening('door', 50);
+    const win = createOpening('window', 250);
+    w.openings.push(door, win);
+    p.walls = [w];
+    const d = byId(p, `op:${door.id}`);
+    expect(d.kind).toBe('door');
+    expect(d.outer!.type.id).toBe('none');
+    expect(d.req.pieces.NAROZNIK ?? []).toEqual([]);
+    const o = byId(p, `op:${win.id}`);
+    expect(o.kind).toBe('opening');
+    expect(o.outer!.type.id).toBe('alu-perf');
+    expect(o.req.pieces.NAROZNIK!.length).toBeGreaterThan(0);
+    // przejście bez drzwi: w ustawieniach projektu można przywrócić narożniki
+    p.settings.finishing = { ...p.settings.finishing, door: 'alu-perf' };
+    expect(byId(p, `op:${door.id}`).req.pieces.NAROZNIK!.length).toBeGreaterThan(0);
+  });
+
   it('obwód sufitu przy ścianach', () => {
     const p = createProject();
     p.ceilings = [

@@ -6,7 +6,7 @@ import { AtticWallBoardsDrawing, AtticWallFrameDrawing } from '../drawings/Attic
 import { useMemo, useState } from 'react';
 import { liningAsWall, liningLayout, wallLayout, type WallLayout } from '../calc/layout';
 import { ceilingVaporSpec, vaporBarrierOn, wallVaporSpec } from '../calc/vaporBarrier';
-import { ceilingFixerGrid, ceilingInsulation, liningKey, wallInsulation } from '../calc/materials';
+import { ceilingFixerGrid, ceilingInsulation, liningKey, unitLabel, wallInsulation } from '../calc/materials';
 import type { MaterialLine, ProjectCalc, Requirement } from '../calc/materials';
 import { PRODUCTS, boardById, ceilingSystemById, sideLayers, wallSystemById, type WallSystem } from '../catalog/rigips';
 import { CeilingBoardsDrawing, CeilingGridDrawing } from '../drawings/CeilingDrawing';
@@ -537,7 +537,7 @@ function MaterialsTable({ lines }: { lines: MaterialLine[] }) {
           <tr key={l.key}>
             <td>{l.name}</td>
             <td className="num">
-              <strong>{l.packs ? `${l.packs} ${l.packUnit}` : `${fmtQty(l.qty)} ${l.unit}`}</strong>
+              <strong>{l.packs ? `${l.packs} ${unitLabel(l.packs, l.packUnit ?? '')}` : `${fmtQty(l.qty)} ${l.unit}`}</strong>
               {l.packs ? <span className="muted small"> ({fmtQty(l.qty)} {l.unit})</span> : null}
             </td>
             <td className="muted small">{l.note ?? ''}</td>

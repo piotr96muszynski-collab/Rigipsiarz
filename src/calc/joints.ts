@@ -22,7 +22,7 @@ import { analyzeJunctions, cornerThrough, dist, isNewWall, nodeMap, polygonPerim
 import type { Id, Project, Wall } from '../model/types';
 import { pickBoardLength, screwFor, type Requirement } from './materials';
 
-export type JointKind = 'L' | 'T' | 'X' | 'masonry' | 'free' | 'slab' | 'ceiling' | 'opening';
+export type JointKind = 'L' | 'T' | 'X' | 'masonry' | 'free' | 'slab' | 'ceiling' | 'opening' | 'door';
 
 export const JOINT_KIND_LABEL: Record<JointKind, string> = {
   L: 'Narożnik L',
@@ -33,6 +33,7 @@ export const JOINT_KIND_LABEL: Record<JointKind, string> = {
   slab: 'Styk ze stropem',
   ceiling: 'Styk sufitu ze ścianami',
   opening: 'Krawędzie otworu',
+  door: 'Krawędzie otworu drzwiowego',
 };
 
 export interface JointEdges {
@@ -115,6 +116,7 @@ const isOdd = (deg: number) => Math.abs(deg - 90) > 5;
 /** Domyślne wykończenie dla roli krawędzi */
 export function defaultTypeId(f: FinishingSettings, kind: JointKind, use: EdgeUse, odd: boolean): string {
   if (kind === 'opening') return f.opening;
+  if (kind === 'door') return f.door;
   if (kind === 'masonry') return f.masonry;
   if (kind === 'slab') return f.slab;
   if (kind === 'ceiling') return f.ceilingEdge;
@@ -323,7 +325,7 @@ export function analyzeJoints(p: Project): Joint[] {
         if (topY < H - 0.01) lens.push(ow);
         if (sill > 0.01) lens.push(ow);
       }
-      const j = newJoint(`op:${keyPrefix === w.id ? '' : keyPrefix + ':'}${o.id}`, 'opening', ids);
+      const j = newJoint(`op:${keyPrefix === w.id ? '' : keyPrefix + ':'}${o.id}`, o.kind === 'door' ? 'door' : 'opening', ids);
       j.outer = edges(j, 'outer', 'external', lens, false);
       finish(j);
     }
