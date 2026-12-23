@@ -11,7 +11,6 @@ import type { Project } from '../model/types';
 import { deleteProject, getKV, getProject, listProjects, requestPersistence, saveProject, setKV } from '../storage/db';
 import { CatalogView } from './CatalogView';
 import { DrawingsPanel } from './DrawingsPanel';
-import { ElementsPanel } from './ElementsPanel';
 import { FinishingPanel } from './FinishingPanel';
 import { PlanTab } from './PlanTab';
 import { ProjectList, UndoToast } from './ProjectList';
@@ -508,9 +507,9 @@ function ProjectView({
         </div>
       </header>
 
-      {views ? <ViewSwitch views={views} active={tab} onSelect={go} /> : <h2 className="view-title">Ustawienia projektu</h2>}
+      {views ? views.length > 1 && <ViewSwitch views={views} active={tab} onSelect={go} /> : <h2 className="view-title">Ustawienia projektu</h2>}
 
-      {(tab === 'list' || tab === 'elements') && (
+      {tab === 'list' && (
       <div className="stats">
         <div>
           <span>Ściany</span>
@@ -553,13 +552,9 @@ function ProjectView({
             <View3D project={project} calc={calc} fullscreen={fullscreen} />
           </Suspense>
         )}
-        {(tab === 'list' || tab === 'elements') && (
-          <div className={`split ${tab === 'list' ? 'solo-list' : ''}`}>
-            <div className={tab === 'elements' ? '' : 'panel-hidden'}>
-              <ElementsPanel project={project} calc={calc} update={update} />
-            </div>
-            <div className={`side ${tab === 'list' ? '' : 'panel-hidden'}`}>
-              {wide && tab === 'elements' && <h2 className="side-title">Lista zakupów</h2>}
+        {tab === 'list' && (
+          <div className="split solo-list">
+            <div className="side">
               <ShoppingList project={project} lines={calc.total} prices={prices} setPrice={setPrice} update={update} />
             </div>
           </div>
