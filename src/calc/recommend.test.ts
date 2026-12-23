@@ -71,6 +71,19 @@ describe('dobór ściany po wymaganiach', () => {
     expect(inst.every((p) => p.approx)).toBe(true);
     expect(recommendWalls({ ...base, purpose: 'installation', fire: 30 })).toHaveLength(0);
   });
+  it('ściana z drzwiami: polecana od CW 75, CW 50 zostaje na końcu listy', () => {
+    const plain = recommendWalls({ ...base, heightCm: 260 });
+    const doors = recommendWalls({ ...base, heightCm: 260, doors: true });
+    expect(plain[0].system.profile).toBe(50);
+    expect(doors).toHaveLength(plain.length);
+    const firstThin = doors.findIndex((p) => hasStudProfile(p.system) && p.system.profile < 75);
+    expect(doors.slice(0, 3).every((p) => !hasStudProfile(p.system) || p.system.profile >= 75)).toBe(true);
+    expect(doors.slice(firstThin).every((p) => hasStudProfile(p.system) && p.system.profile < 75)).toBe(true);
+    // okładziny nie zależą od drzwi
+    const lining = { ...base, purpose: 'lining' as const, heightCm: 260 };
+    expect(recommendWalls({ ...lining, doors: true }).map((p) => p.system.id)).toEqual(recommendWalls(lining).map((p) => p.system.id));
+  });
+
   it('filtr producenta', () => {
     for (const p of recommendWalls({ ...base, maker: 'norgips' })) expect(p.system.maker).toBe('norgips');
   });

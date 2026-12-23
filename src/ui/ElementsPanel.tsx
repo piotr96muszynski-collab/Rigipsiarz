@@ -161,6 +161,7 @@ export function WallEditor({
           id={`sys-${wall.id}`}
           value={wall.systemId}
           heightCm={wall.height}
+          hasDoors={wall.openings.some((o) => o.kind === 'door')}
           onChange={(id) => edit((w) => setWallSystem(w, id))}
           onPick={(pick) => edit((w) => applyWallChoice(w, pick))}
         />

@@ -60,7 +60,12 @@ export interface WallNeeds {
   profile?: number;
   /** Płytowanie: liczba warstw płyt z jednej strony (brak = dowolne) */
   layers?: 1 | 2;
+  /** W ścianie będą drzwi: ściany działowe na profilu węższym niż CW 75 idą na koniec listy (ościeżnica, sztywność) */
+  doors?: boolean;
 }
+
+/** Najwęższy profil, który polecamy pod ścianę działową z drzwiami (praktyka budowlana: CW 75) */
+export const DOOR_MIN_PROFILE = 75;
 
 /** Cechy do zaznaczenia w doborze ściany (wielokrotny wybór) */
 export type WallFeature = 'fire' | 'acoustic' | 'humid' | 'wet' | 'hang';
@@ -208,7 +213,9 @@ export function recommendWalls(needs: WallNeeds, systems: WallSystem[] = allWall
     }
     if (best) picks.push(best);
   }
-  return picks.sort((a, b) => (better(a, b) ? -1 : better(b, a) ? 1 : 0));
+  // przy drzwiach cienkie ściany działowe (CW 50) na koniec – nadal są na liście, ale nie jako polecane
+  const thin = (p: WallPick) => (needs.doors && needs.purpose === 'partition' && hasStudProfile(p.system) && p.system.profile < DOOR_MIN_PROFILE ? 1 : 0);
+  return picks.sort((a, b) => thin(a) - thin(b) || (better(a, b) ? -1 : better(b, a) ? 1 : 0));
 }
 
 /** Płyta warstw wewnętrznych: pierwsza dopuszczona w odmianie, w pomieszczeniu wilgotnym – impregnowana, jeśli jest */
