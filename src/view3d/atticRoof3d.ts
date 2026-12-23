@@ -83,8 +83,24 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
     // CD z pełnym przekrojem (środnik od strony płyt); łaty, kapelusze, UD i wieszaki zostają bryłami
     // przekrój 60×27 – wyklucza kapelusze (8 cm), MFCP 44 i niskie profile okładzin na kapeluszach
     const cd = (mat === 'cdMain' || mat === 'cdSec') && Math.abs(w - CD_W) < 1e-6 && h > 0.02 && h < 0.03 && web !== null;
-    const profile = cd ? profileFor(mat, 'along', web) : undefined;
+    // UD: przekrój ceowy tylko, gdy wiadomo, z której strony jest otwarty (środnik z boku: 'b-' / 'b+')
+    const ud = mat === 'ud' && (web === 'b-' || web === 'b+');
+    const profile = cd || ud ? profileFor(mat, 'along', web!) : undefined;
     parts.push({ type: 'beam', layer, mat, a: x, b: y, up, w, h, owner, ...(profile ? { profile } : {}), ...(cut ? { cut } : {}) });
+  };
+  /**
+   * Strona środnika profilu UD o osi x→y: środnik po stronie przeciwnej do `open` (kierunek, z którego wchodzą w niego CD).
+   * Oś szerokości belki to oś × up – tak samo jak przy rysowaniu.
+   */
+  const udWeb = (x: V3, y: V3, up: V3, open: V3): WebSide => {
+    const ax = unit(sub(y, x));
+    const side: V3 = [ax[1] * up[2] - ax[2] * up[1], ax[2] * up[0] - ax[0] * up[2], ax[0] * up[1] - ax[1] * up[0]];
+    return open[0] * side[0] + open[1] * side[1] + open[2] * side[2] > 0 ? 'b-' : 'b+';
+  };
+  /** Kierunek w 3D od linii p–q w głąb płaszczyzny (tam, gdzie leży połać) */
+  const inward = (fc: RoofFace, p: P2, q: P2): V3 => {
+    const sd = sideTowardFace(fc, p, q);
+    return sub(on(fc, { u: p.u + sd.u, v: p.v + sd.v }, 0), on(fc, p, 0));
   };
   /** Kierunek linii cięcia w 3D dla końca odcinka o osi a→b na płaszczyźnie (cięcie jak `RoofCdLine.cut0`) */
   const cutDir = (fc: RoofFace, at: TS, a: TS, b: TS, cut?: number): V3 | undefined => {
@@ -154,7 +170,12 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
     for (const sd of g.sides ?? []) beam('ceilingFrame', sMat, on(fc, faceToPlan(fc, sd.t, sd.s0), tb + pH / 2), on(fc, faceToPlan(fc, sd.t, sd.s1), tb + pH / 2), n, sW, pH);
     // profil przyścienny na ścianach
     if (grid.frame.edge && !between)
-      for (const e of fc.edges) if (e.kind === 'wall') beam('ceilingFrame', 'ud', on(fc, e.p, tb + pH / 2), on(fc, e.q, tb + pH / 2), n, UD_W, pH);
+      for (const e of fc.edges)
+        if (e.kind === 'wall') {
+          // środnik przy ścianie, otwarty w stronę połaci
+          const [x, y] = [on(fc, e.p, tb + pH / 2), on(fc, e.q, tb + pH / 2)];
+          beam('ceilingFrame', 'ud', x, y, n, UD_W, pH, udWeb(x, y, n, inward(fc, e.p, e.q)));
+        }
   }
 
   // okna dachowe: ościeżnica z szybą w płaszczyźnie krokwi, glify (dolny pionowo, górny poziomo, boczne), obramowanie
@@ -197,7 +218,9 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
     const p = faceToPlan(fc, lp.a.t, lp.a.s);
     const q = faceToPlan(fc, lp.b.t, lp.b.s);
     const off = carrier ? tb + pH + cH / 2 : tb + pH / 2;
-    beam('ceilingFrame', between ? sMat : edge ? 'ud' : carrier ? 'cdMain' : pMat, on(fc, p, off), on(fc, q, off), normalOf(fc), w, carrier ? cH : pH, 'a-', [cutDir(fc, lp.a, lp.a, lp.b, lp.cutA), cutDir(fc, lp.b, lp.a, lp.b, lp.cutB)]);
+    // UD przy krokwi narożnej / koszowej: środnik od strony linii, otwarty w stronę połaci – tam wchodzą w niego końce CD
+    const web: WebSide = edge && !between ? udWeb(on(fc, p, off), on(fc, q, off), normalOf(fc), inward(fc, lp.line.p, lp.line.q)) : 'a-';
+    beam('ceilingFrame', between ? sMat : edge ? 'ud' : carrier ? 'cdMain' : pMat, on(fc, p, off), on(fc, q, off), normalOf(fc), w, carrier ? cH : pH, web, [cutDir(fc, lp.a, lp.a, lp.b, lp.cutA), cutDir(fc, lp.b, lp.a, lp.b, lp.cutB)]);
     if (carrier && grid.frame.hanger) {
       const ax = unit(sub(on(fc, q, 0), on(fc, p, 0)));
       const len = Math.hypot(lp.b.t - lp.a.t, lp.b.s - lp.a.s) || 1;

@@ -288,6 +288,34 @@ describe('poddasze z narożnikami i koszami w 3D', () => {
     expect(r.parts.length).toBe(m.parts.length);
   });
 
+  it('UD wzdłuż krokwi narożnej ma przekrój ceowy otwarty w stronę połaci (od linii narożnika)', () => {
+    const a = createAttic({ ends: ['hip', 'hip'] });
+    const ud = buildModel3D(quickAtticProject(a)).parts.filter((x): x is BeamPart => x.type === 'beam' && x.layer === 'ceilingFrame' && x.mat === 'ud');
+    // wszystkie UD (przy ścianach i przy narożnikach) to profile U bez rantów, środnik z boku
+    expect(ud.length).toBeGreaterThan(8);
+    for (const b of ud) {
+      expect(b.profile?.lip).toBe(0);
+      expect(['b-', 'b+']).toContain(b.profile?.web);
+    }
+    const hip = ud.filter((b) => Math.abs(b.b[1] - b.a[1]) > 1);
+    expect(hip).toHaveLength(8);
+    const mid = (b: BeamPart) => [0, 1, 2].map((i) => (b.a[i] + b.b[i]) / 2);
+    const open = (b: BeamPart) => {
+      const ax = [0, 1, 2].map((i) => b.b[i] - b.a[i]);
+      const side = [ax[1] * b.up[2] - ax[2] * b.up[1], ax[2] * b.up[0] - ax[0] * b.up[2], ax[0] * b.up[1] - ax[1] * b.up[0]];
+      return side.map((v) => (b.profile!.web === 'b-' ? v : -v));
+    };
+    const dist = (p: number[], q: number[]) => Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+    for (const b of hip) {
+      // drugi UD tego samego narożnika leży tuż obok, po drugiej stronie krokwi narożnej – otwarcia patrzą od siebie
+      const other = hip.filter((o) => o !== b).sort((x, y) => dist(mid(x), mid(b)) - dist(mid(y), mid(b)))[0];
+      expect(dist(mid(other), mid(b))).toBeLessThan(0.5);
+      const away = mid(b).map((v, i) => v - mid(other)[i]);
+      const o = open(b);
+      expect(o[0] * away[0] + o[1] * away[1] + o[2] * away[2]).toBeGreaterThan(0);
+    }
+  });
+
   it('profile przy narożniku dachu mają końce na ucios, wzdłuż krokwi narożnej biegnie UD', () => {
     const a = createAttic({ ends: ['hip', 'hip'] });
     const beams = buildModel3D(quickAtticProject(a)).parts.filter((x): x is BeamPart => x.type === 'beam' && x.layer === 'ceilingFrame' && (x.mat === 'cdMain' || x.mat === 'ud'));
