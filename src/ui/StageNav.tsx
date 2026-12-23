@@ -61,3 +61,46 @@ export function ViewSwitch({ views, active, onSelect }: { views: StageView[]; ac
     </div>
   );
 }
+
+/**
+ * Komputer: ciemny pasek z lewej (Plan / Zakupy / Montaż, na dole Ustawienia) – jak w makiecie.
+ * Etap zaznacza żółta kreska i pogrubiony napis, nie sam kolor.
+ */
+export function StageRail({
+  stages,
+  active,
+  onSelect,
+  settingsOn,
+  onSettings,
+}: {
+  stages: Stage[];
+  active: StageId | undefined;
+  onSelect: (id: StageId) => void;
+  settingsOn: boolean;
+  onSettings: () => void;
+}) {
+  return (
+    <nav className="stage-rail" aria-label="Części projektu">
+      <span className="rail-logo" aria-hidden>
+        <svg viewBox="0 0 40 40">
+          <rect x="1.5" y="1.5" width="37" height="37" rx="5" />
+          <path d="M14 2v36M26 2v36" />
+        </svg>
+      </span>
+      {stages.map((s) => {
+        const on = !settingsOn && active === s.id;
+        return (
+          <button key={s.id} className={`rail-btn ${on ? 'on' : ''}`} aria-current={on ? 'page' : undefined} onClick={() => onSelect(s.id)}>
+            <NavIcon d={STAGE_ICONS[s.id]} />
+            <span>{s.label}</span>
+          </button>
+        );
+      })}
+      <span className="rail-gap" />
+      <button className={`rail-btn ${settingsOn ? 'on' : ''}`} aria-current={settingsOn ? 'page' : undefined} aria-label="Ustawienia projektu" onClick={onSettings}>
+        <NavIcon d={SETTINGS_ICON} />
+        <span>Ustawienia</span>
+      </button>
+    </nav>
+  );
+}

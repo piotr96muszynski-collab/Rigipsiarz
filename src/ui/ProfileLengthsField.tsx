@@ -44,10 +44,7 @@ export function ProfileLengthsField({
           </div>
         );
       })}
-      <small className="hint">
-        Auto – najkrótsza pasująca długość z katalogu. Wybrana długość: rozkrój, przedłużenia (CW na zakład, CD łącznikiem wzdłużnym) i ścinki
-        liczone z tej długości. W projekcie możesz zmienić długość każdego profilu na liście zakupów.
-      </small>
+      <small className="hint">Auto dobiera długość z najmniejszym odpadem. Zmień, jeśli w Twoim sklepie jest tylko jedna długość. Każdy profil zmienisz też na liście zakupów.</small>
     </div>
   );
 }

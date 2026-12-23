@@ -119,7 +119,7 @@ export function createAttic(overrides: Partial<Attic> = {}): Attic {
 
 /** Szybkie wyliczenie: sama zabudowa poddasza */
 export function quickAtticProject(a: Attic): Project {
-  const p = createProject(`Poddasze ${a.width / 100}×${a.length / 100} m`);
+  const p = createProject(`Poddasze ${String(a.width / 100).replace('.', ',')} × ${String(a.length / 100).replace('.', ',')}`);
   p.attics = [{ ...a, plan: a.plan ?? { x: 0, y: 0 } }];
   return p;
 }
@@ -187,14 +187,15 @@ const rectOf = (x0: number, y0: number, l: number, w: number): Point[] => [
 /** Szybkie wyliczenie: pojedyncza ściana, pokój (4 nowe ścianki albo okładziny 4 murów, opcjonalnie sufit) albo sam sufit */
 export function quickProject(q: QuickInput): Project {
   const m = (cm: number) => String(cm / 100).replace('.', ',');
+  // krótko, żeby nazwa mieściła się w górnym pasku telefonu (wymiary w metrach)
   const label =
     q.mode === 'wall'
-      ? `Ściana ${m(q.length)} m × ${m(q.height)} m`
+      ? `Ściana ${m(q.length)} × ${m(q.height)}`
       : q.mode === 'room'
-        ? `Pomieszczenie ${m(q.width)}×${m(q.length)} m, wys. ${m(q.height)} m`
+        ? `Pokój ${m(q.width)} × ${m(q.length)}`
         : q.mode === 'lining'
-          ? `Okładziny ścian pokoju ${m(q.width)}×${m(q.length)} m`
-          : `Sufit ${m(q.width)}×${m(q.length)} m`;
+          ? `Okładziny ${m(q.width)} × ${m(q.length)}`
+          : `Sufit ${m(q.width)} × ${m(q.length)}`;
   const p = createProject(label);
   p.settings.defaultHeight = q.height;
   p.settings.defaultWallSystem = q.wallSystemId;

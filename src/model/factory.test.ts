@@ -30,8 +30,8 @@ describe('quickProject', () => {
   };
 
   it('nazwa projektu ma wymiary z przecinkiem', () => {
-    expect(quickProject(base).name).toBe('Ściana 4,2 m × 2,75 m');
-    expect(quickProject({ ...base, mode: 'room' }).name).toBe('Pomieszczenie 3,6×4,2 m, wys. 2,75 m');
+    expect(quickProject(base).name).toBe('Ściana 4,2 × 2,75');
+    expect(quickProject({ ...base, mode: 'room' }).name).toBe('Pokój 3,6 × 4,2');
   });
 
   it('pomieszczenie: wszystkie drzwi i okna trafiają na ściany, także gdy jest ich więcej niż ścian', () => {
@@ -80,7 +80,7 @@ describe('quickProject', () => {
 
   it('okładziny pokoju: 4 istniejące mury z okładziną od strony pokoju, drzwi w murze', () => {
     const p = quickProject({ ...base, mode: 'lining', wallSystemId: 'O-CW50-1', wallDefaults: { boardId: 'RBI12.5', insulation: true }, doors: 1, windows: 1 });
-    expect(p.name).toBe('Okładziny ścian pokoju 3,6×4,2 m');
+    expect(p.name).toBe('Okładziny 3,6 × 4,2');
     expect(p.walls).toHaveLength(4);
     for (const w of p.walls) {
       expect(w.kind).toBe('existing');

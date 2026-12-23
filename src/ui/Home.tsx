@@ -3,24 +3,18 @@
 import { useEffect, useState } from 'react';
 import type { BoardLengthPref } from '../calc/boardLength';
 import type { AppProfileLengths } from '../calc/profileLength';
-import { MAKER_PREFS } from '../calc/quickChoice';
 import { createProject, sampleProject } from '../model/factory';
 import type { Project } from '../model/types';
 import type { ProjectFile } from '../storage/projectFile';
-import { AppVersion } from './AppVersion';
-import { BoardLengthField } from './BoardLengthField';
 import { Icon } from './Icon';
 import { LaserButton } from './LaserButton';
 import { NewCalc } from './NewCalc';
-import { ProfileLengthsField } from './ProfileLengthsField';
 import { BackupNote, OpenFileTile } from './ProjectFile';
 import { ProjectList } from './ProjectList';
-import { ThemeField } from './ThemeField';
+import { AppSettingsGroup, useOpenRow } from './Settings';
 import { useBack } from './back';
-import { useMakerPref } from './prefs';
 import './home.css';
 
-export const APP_BOARD_HINT = 'Auto – najkrótszy arkusz nie niższy od ściany.';
 
 interface Props {
   projects: Project[] | null;
@@ -153,9 +147,9 @@ export function Home(props: Props) {
   );
 }
 
-/** Ustawienia całej aplikacji (pod zębatką na starcie) */
-function AppSettings({ appBoardLen, setAppBoardLen, appProfileLen, setAppProfileLen, onClose }: Props & { onClose: () => void }) {
-  const [maker, saveMaker] = useMakerPref();
+/** Ustawienia całej aplikacji (pod zębatką na starcie) – te same wiersze co w projekcie */
+function AppSettings({ appBoardLen, setAppBoardLen, appProfileLen, setAppProfileLen, onOpenCatalog, onClose }: Props & { onClose: () => void }) {
+  const ctx = useOpenRow();
   return (
     <div className="nc">
       <header className="nc-top">
@@ -165,26 +159,16 @@ function AppSettings({ appBoardLen, setAppBoardLen, appProfileLen, setAppProfile
         <h1>Ustawienia</h1>
       </header>
       <main className="nc-main home2-settings">
-        <div className="field">
-          <span className="label">Na czyich materiałach pracujesz</span>
-          <div className="seg" role="radiogroup" aria-label="Producent materiałów">
-            {MAKER_PREFS.map((m) => (
-              <button type="button" key={m.id} role="radio" aria-checked={maker === m.id} className={maker === m.id ? 'on' : ''} onClick={() => saveMaker(m.id)}>
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <small className="hint">Nowe wyliczenie podpowiada systemy tego producenta. „Nie wiem” – Rigips.</small>
+        <div className="settings-page">
+          <AppSettingsGroup
+            appBoardLen={appBoardLen}
+            setAppBoardLen={setAppBoardLen}
+            appProfileLen={appProfileLen}
+            setAppProfileLen={setAppProfileLen}
+            onOpenCatalog={onOpenCatalog}
+            ctx={ctx}
+          />
         </div>
-        <BoardLengthField label="Długość płyt" value={appBoardLen} onChange={(v) => setAppBoardLen(v ?? 'auto')} hint={APP_BOARD_HINT} />
-        <ProfileLengthsField value={appProfileLen} onChange={setAppProfileLen} />
-        <ThemeField />
-        <a className="nc-row" href="#dalmierz">
-          <Icon name="laser" />
-          <span>Dalmierz Bluetooth</span>
-          <Icon name="chevR" size={20} />
-        </a>
-        <AppVersion />
       </main>
     </div>
   );

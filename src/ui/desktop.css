@@ -1,0 +1,225 @@
+/*
+ * Część 7 nowego interfejsu – układ na komputerze (≥ 1024 px):
+ * ciemny pasek z lewej, plan na środku na całą wysokość, panel ściany z zakupami po prawej.
+ * Telefon się nie zmienia – wszystko jest w tym jednym zapytaniu o szerokość.
+ */
+@media (min-width: 1024px) {
+  .app:has(.project.has-rail) {
+    max-width: none;
+    padding: 0;
+  }
+  .project.has-rail {
+    min-height: 100dvh;
+    padding-left: 92px;
+    padding-bottom: 24px;
+  }
+
+  /* ---------- pasek z lewej ---------- */
+  .stage-rail {
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: 0;
+    z-index: 6;
+    width: 92px;
+    display: flex;
+    flex-direction: column;
+    padding: 14px 0 calc(14px + env(safe-area-inset-bottom));
+    background: #15191d;
+    color: #c5cbd0;
+  }
+  .rail-logo {
+    display: flex;
+    justify-content: center;
+    padding-bottom: 14px;
+  }
+  .rail-logo svg {
+    width: 44px;
+    height: 44px;
+  }
+  .rail-logo rect {
+    fill: var(--primary);
+    stroke: var(--primary);
+    stroke-width: 3;
+  }
+  .rail-logo path {
+    stroke: #15191d;
+    stroke-width: 3;
+  }
+  .rail-gap {
+    flex: 1;
+  }
+  .rail-btn {
+    height: 72px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 2px;
+    padding: 0;
+    border: none;
+    border-left: 4px solid transparent;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 0.88rem;
+    font-weight: 500;
+    cursor: pointer;
+  }
+  .rail-btn svg {
+    width: 26px;
+    height: 26px;
+  }
+  .rail-btn:hover {
+    background: rgb(255 255 255 / 8%);
+    color: #fff;
+  }
+  .rail-btn.on {
+    border-left-color: var(--primary);
+    color: #fff;
+    font-weight: 700;
+  }
+  .rail-btn:focus-visible {
+    outline: 3px solid var(--primary);
+    outline-offset: -3px;
+  }
+
+  /* ---------- górny pasek i treść ---------- */
+  .project.has-rail > .topbar {
+    margin: 0;
+    min-height: 64px;
+    padding: 6px 20px 6px 12px;
+  }
+  .project.has-rail > :not(.topbar):not(.stage-rail) {
+    width: min(100% - 48px, 1320px);
+    margin-inline: auto;
+  }
+  .project.has-rail > .view-switch {
+    width: fit-content;
+    margin-left: max(24px, calc((100% - 1320px) / 2));
+  }
+
+  /* ---------- plan: na całą szerokość i wysokość ---------- */
+  .project.has-rail.on-plan {
+    height: 100dvh;
+    min-height: 560px;
+    gap: 0;
+    padding-bottom: 0;
+  }
+  .app:has(.project.has-rail.on-plan) {
+    padding-bottom: 0;
+  }
+  .project.has-rail.on-plan > .tab-body {
+    width: auto;
+    margin: 0;
+  }
+  .project.has-rail .plan-layout.wide {
+    gap: 0;
+    grid-template-columns: minmax(0, 1fr) clamp(360px, 30vw, 440px);
+  }
+  .project.has-rail .plan-layout.wide .plan-stage {
+    border: none;
+    border-radius: 0;
+  }
+  .project.has-rail .plan-side {
+    border-width: 0 0 0 1px;
+    border-radius: 0;
+    padding: 18px 20px;
+  }
+
+  /* pełny ekran: bez paska z lewej */
+  .project.has-rail.immersive {
+    padding-left: 0;
+  }
+  .project.immersive > .stage-rail {
+    display: none;
+  }
+}
+
+/* ---------- skrót zakupów pod panelem ściany (tylko komputer) ---------- */
+.plan-side {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.plan-side > * {
+  flex: none;
+}
+.plan-side .pl-shop {
+  display: none;
+}
+.shop-sum {
+  display: flex;
+  flex-direction: column;
+  padding-top: 14px;
+  border-top: 2px solid var(--text);
+}
+.shop-sum header {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding-bottom: 6px;
+}
+.shop-sum h2 {
+  flex: 1;
+  margin: 0;
+  font-family: var(--font-cond);
+  font-size: 1.4rem;
+  font-weight: 600;
+}
+.shop-sum .link-btn {
+  font-size: 0.95rem;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.shop-sum ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.shop-sum li {
+  min-height: 52px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-top: 1px solid var(--border);
+}
+.shop-sum li.done {
+  opacity: 0.55;
+}
+.shop-sum-name {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.shop-sum-name strong {
+  font-size: 0.95rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.shop-sum-name span {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.shop-sum-qty {
+  font-family: var(--font-cond);
+  font-size: 1.6rem;
+  font-weight: 700;
+}
+.shop-sum-unit {
+  min-width: 38px;
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+.shop-sum-all {
+  margin-top: 8px;
+}
+.shortcuts-box summary {
+  min-height: 40px;
+  display: flex;
+  align-items: center;
+  color: var(--muted);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
