@@ -172,7 +172,7 @@ function buildGroups(model: Model3D, quality: Quality3D): Map<Layer3D, THREE.Gro
   const profiles = new Map<string, { layer: Layer3D; mat: MatKey; spec: ProfileSpec; A: number; B: number; parts: (BoxPart | BeamPart)[] }>();
   const tmp = new THREE.Object3D();
   for (const part of model.parts) {
-    if ((part.type === 'box' || part.type === 'beam') && part.profile) {
+    if ((part.type === 'box' || part.type === 'beam') && part.profile && !(part.type === 'beam' && part.cut)) {
       const spec = part.profile;
       const A = part.type === 'beam' ? part.h : spec.axis === 'up' ? part.s[0] : part.s[1];
       const B = part.type === 'beam' ? part.w : part.s[2];
@@ -220,7 +220,14 @@ function buildGroups(model: Model3D, quality: Quality3D): Map<Layer3D, THREE.Gro
       const up = new THREE.Vector3(...part.up);
       up.sub(ax.clone().multiplyScalar(up.dot(ax))).normalize();
       const side = new THREE.Vector3().crossVectors(ax, up);
-      g = new THREE.BoxGeometry(len, part.h, part.w);
+      // z uciosem: profil nie idzie do instancji – końce przesuwane wzdłuż osi proporcjonalnie do szerokości
+      g = part.profile ? profileGeometry(part.profile, part.h, part.w, quality !== 'low').scale(len, 1, 1) : new THREE.BoxGeometry(len, part.h, part.w);
+      if (part.cut) {
+        const pos = g.getAttribute('position');
+        for (let i = 0; i < pos.count; i++) pos.setX(i, pos.getX(i) + pos.getZ(i) * part.cut[pos.getX(i) < 0 ? 0 : 1]);
+        if (g.index) g = g.toNonIndexed();
+        g.computeVertexNormals();
+      }
       const mtx = new THREE.Matrix4().makeBasis(ax, up, side).setPosition(a.add(b).multiplyScalar(0.5));
       g.applyMatrix4(mtx);
     } else {

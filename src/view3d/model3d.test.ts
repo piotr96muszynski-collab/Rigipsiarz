@@ -287,6 +287,16 @@ describe('poddasze z narożnikami i koszami w 3D', () => {
     expect(r.parts.length).toBe(m.parts.length);
   });
 
+  it('profile przy narożniku dachu mają końce na ucios (nie przechodzą przez profil wzdłuż krokwi narożnej)', () => {
+    const a = createAttic({ ends: ['hip', 'hip'] });
+    const beams = buildModel3D(quickAtticProject(a)).parts.filter((x): x is BeamPart => x.type === 'beam' && x.layer === 'ceilingFrame' && x.mat === 'cdMain');
+    const roof = atticGrid(a, ceilingSystemById(a.systemId)).roof!;
+    const mitred = roof.faces.flatMap((g) => g.cd).filter((l) => l.cut0 !== undefined || l.cut1 !== undefined).length + roof.lineProfiles.filter((l) => l.cutA !== undefined || l.cutB !== undefined).length;
+    expect(mitred).toBeGreaterThan(20);
+    expect(beams.filter((b) => b.cut).length).toBe(mitred);
+    for (const b of beams) if (b.cut) for (const k of b.cut) expect(Number.isFinite(k) && Math.abs(k) < 5).toBe(true);
+  });
+
   it('ruszt krzyżowy przy narożnikach: nośne pod krokwiami kulawymi, wieszaki na nośnych', () => {
     const a = createAttic({ ends: ['hip', 'gable'], systemId: 'SN-P-ESDK-1', boardId: 'SN-EXP12.5', woolUnder: 0 });
     const r = atticRequirement(a);

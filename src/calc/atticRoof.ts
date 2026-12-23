@@ -58,6 +58,12 @@ export interface RoofCdLine {
   end1: RoofEdgeKind;
   /** Mocowania (wieszaki, wkręty) wzdłuż `e`, cm */
   fix: number[];
+  /**
+   * Koniec przycięty pod kątem przy profilu wzdłuż krokwi narożnej / koszowej: przesunięcie cięcia wzdłuż
+   * osi odcinka na 1 cm w poprzek (patrz `cutDirTS`); brak = cięcie proste. `t0`–`t1` to oś odcinka.
+   */
+  cut0?: number;
+  cut1?: number;
 }
 
 export interface RoofEdge {
@@ -498,18 +504,223 @@ export function faceSpans(f: RoofFace, s: number, pieces: P2[][] = f.pieces): [n
   return out.filter(([x, y]) => y - x > 1);
 }
 
-/** Rodzaj krawędzi, na której leży punkt rzutu (najbliższa krawędź płaszczyzny) */
-function edgeKindAt(f: RoofFace, p: P2): RoofEdgeKind {
-  let best: { d: number; kind: RoofEdgeKind } = { d: Infinity, kind: 'wall' };
+/** Krawędź płaszczyzny, na której leży punkt rzutu (najbliższa) */
+function edgeAt(f: RoofFace, p: P2): RoofEdge | undefined {
+  let best: { d: number; e?: RoofEdge } = { d: Infinity };
   for (const e of f.edges) {
     const dx = e.q.u - e.p.u;
     const dy = e.q.v - e.p.v;
     const L2 = dx * dx + dy * dy;
     const k = Math.max(0, Math.min(1, ((p.u - e.p.u) * dx + (p.v - e.p.v) * dy) / L2));
     const d = Math.hypot(p.u - e.p.u - dx * k, p.v - e.p.v - dy * k);
-    if (d < best.d) best = { d, kind: e.kind };
+    if (d < best.d) best = { d, e };
   }
-  return best.kind;
+  return best.e;
+}
+/** Rodzaj krawędzi, na której leży punkt rzutu (najbliższa krawędź płaszczyzny) */
+const edgeKindAt = (f: RoofFace, p: P2): RoofEdgeKind => edgeAt(f, p)?.kind ?? 'wall';
+
+/** Punkt na płaszczyźnie: t wzdłuż profili, s po skosie od dolnej krawędzi – odległości rzeczywiste, cm */
+export interface TS {
+  t: number;
+  s: number;
+}
+
+/**
+ * Odsunięcie końca profilu od linii narożnika / kosza, cm w płaszczyźnie (prostopadle do linii);
+ * undefined – koniec zostaje na krawędzi, cięty prosto.
+ */
+export type CornerSetback = (e: RoofEdge) => number | undefined;
+
+/** Najkrótszy odcinek profilu, jaki ma sens przykręcać, cm */
+const MIN_PIECE = 5;
+
+/** Kierunek linii cięcia końca odcinka o osi `axis` (jednostkowej) i cięciu `cut`, w układzie (t, s) */
+export function cutDirTS(axis: TS, cut: number): TS {
+  return { t: -axis.s + axis.t * cut, s: axis.t + axis.s * cut };
+}
+
+/** Długość cięcia odcinka szerokości `w` z końcami pod kątem: od najdalszego do najdalszego rogu, cm */
+export function mitredLength(axisLen: number, w: number, cut0 = 0, cut1 = 0): number {
+  return axisLen + (w / 2) * (Math.abs(cut0) + Math.abs(cut1));
+}
+
+/** Linia narożnika / kosza w układzie płaszczyzny: początek, kierunek, normalna w głąb płaszczyzny, długość */
+function lineTS(f: RoofFace, p: P2, q: P2): { P: TS; dir: TS; n: TS; len: number } | undefined {
+  const P = planToFace(f, p);
+  const Q = planToFace(f, q);
+  const len = Math.hypot(Q.t - P.t, Q.s - P.s);
+  if (len < 0.5) return undefined;
+  const dir = { t: (Q.t - P.t) / len, s: (Q.s - P.s) / len };
+  const side = sideTowardFace(f, p, q);
+  // kierunek „w głąb” w układzie płaszczyzny
+  const st = { t: dot(side, f.e), s: dot(side, f.d) / f.cos };
+  let n = { t: -dir.s, s: dir.t };
+  if (n.t * st.t + n.s * st.s < 0) n = { t: -n.t, s: -n.s };
+  return { P, dir, n, len };
+}
+
+/**
+ * Odcinek A–B na płaszczyźnie skrócony przy narożnikach i koszach: koniec leżący na takiej krawędzi cofa się
+ * o `setback` od linii (mierzone prostopadle do niej) i jest cięty równolegle do niej – dochodzi do boku
+ * profilu biegnącego wzdłuż krokwi narożnej / koszowej zamiast przez niego przechodzić.
+ */
+export function trimAtCorners(f: RoofFace, A: TS, B: TS, setback: CornerSetback, w = 0): { A: TS; B: TS; cut0?: number; cut1?: number } | undefined {
+  const L = Math.hypot(B.t - A.t, B.s - A.s);
+  if (L < 0.5) return undefined;
+  const axis = { t: (B.t - A.t) / L, s: (B.s - A.s) / L };
+  const across = { t: -axis.s, s: axis.t };
+  const end = (X: TS): { shift: number; cut?: number } => {
+    const p = faceToPlan(f, X.t, X.s);
+    // linie narożników / koszy, na których leży koniec (w szczycie połaci narożnej – dwie naraz)
+    const hits: { shift: number; cut: number }[] = [];
+    for (const e of f.edges) {
+      if (e.kind !== 'hip' && e.kind !== 'valley') continue;
+      const dx = e.q.u - e.p.u;
+      const dy = e.q.v - e.p.v;
+      const k = Math.max(0, Math.min(1, ((p.u - e.p.u) * dx + (p.v - e.p.v) * dy) / (dx * dx + dy * dy)));
+      if (Math.hypot(p.u - e.p.u - dx * k, p.v - e.p.v - dy * k) > 1) continue;
+      const D = setback(e);
+      const ln = D === undefined ? undefined : lineTS(f, e.p, e.q);
+      if (!ln) continue;
+      const sin = Math.abs(axis.t * ln.dir.s - axis.s * ln.dir.t);
+      const c = ln.dir.t * across.t + ln.dir.s * across.s;
+      if (sin < 0.05 || Math.abs(c) < 0.05) continue;
+      hits.push({ shift: D! / sin, cut: (ln.dir.t * axis.t + ln.dir.s * axis.s) / c });
+    }
+    if (!hits.length) return { shift: 0 };
+    if (hits.length === 1) return hits[0];
+    // między dwiema liniami: cięcie proste, cofnięte tak, żeby oba rogi mieściły się przed każdą z nich
+    return { shift: Math.max(...hits.map((h) => h.shift + (w / 2) * Math.abs(h.cut))) };
+  };
+  const e0 = end(A);
+  const e1 = end(B);
+  if (L - e0.shift - e1.shift < MIN_PIECE) return undefined;
+  return {
+    A: { t: A.t + axis.t * e0.shift, s: A.s + axis.s * e0.shift },
+    B: { t: B.t - axis.t * e1.shift, s: B.s - axis.s * e1.shift },
+    ...(e0.cut !== undefined ? { cut0: e0.cut } : {}),
+    ...(e1.cut !== undefined ? { cut1: e1.cut } : {}),
+  };
+}
+
+/** Przedziały prostej o + x·dir leżące na płaszczyźnie (suma kawałków w układzie t, s) */
+function lineSpans(pieces: TS[][], o: TS, dir: TS): [number, number][] {
+  const iv: [number, number][] = [];
+  for (const pc of pieces) {
+    let lo = -Infinity;
+    let hi = Infinity;
+    // kawałek wypukły: po kolei półpłaszczyzny krawędzi (strona środka ciężkości)
+    const cx = pc.reduce((t, p) => t + p.t, 0) / pc.length;
+    const cy = pc.reduce((t, p) => t + p.s, 0) / pc.length;
+    for (let i = 0; i < pc.length && lo < hi; i++) {
+      const a = pc[i];
+      const b = pc[(i + 1) % pc.length];
+      let nx = -(b.s - a.s);
+      let ny = b.t - a.t;
+      if ((cx - a.t) * nx + (cy - a.s) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const c0 = (o.t - a.t) * nx + (o.s - a.s) * ny;
+      const c1 = dir.t * nx + dir.s * ny;
+      if (Math.abs(c1) < 1e-9) {
+        if (c0 < -1e-6) lo = hi = 0;
+        continue;
+      }
+      const x = -c0 / c1;
+      if (c1 > 0) lo = Math.max(lo, x);
+      else hi = Math.min(hi, x);
+    }
+    if (hi - lo > 1e-6 && Number.isFinite(lo) && Number.isFinite(hi)) iv.push([lo, hi]);
+  }
+  iv.sort((x, y) => x[0] - y[0]);
+  const out: [number, number][] = [];
+  for (const x of iv) {
+    const last = out[out.length - 1];
+    if (last && x[0] <= last[1] + 0.5) last[1] = Math.max(last[1], x[1]);
+    else out.push([...x]);
+  }
+  return out;
+}
+
+/** Profil wzdłuż krokwi narożnej / koszowej na jednej płaszczyźnie: oś a–b, cięcia końców, długość cięcia */
+export interface CornerProfileAxis {
+  a: TS;
+  b: TS;
+  cutA?: number;
+  cutB?: number;
+  /** Długość do ucięcia (od najdalszego do najdalszego rogu), cm */
+  len: number;
+}
+
+/**
+ * Oś profilu szerokości `w` biegnącego wzdłuż linii narożnika / kosza p–q po stronie płaszczyzny `f`, z bliższą
+ * krawędzią `near` cm od linii. Końce przycięte do obrysu płaszczyzny (ściana, kalenica, załamanie), a tam,
+ * gdzie na tej samej płaszczyźnie schodzą się dwa takie profile (`others` – pozostałe linie płaszczyzny) –
+ * po dwusiecznej, żeby stykały się na ucios zamiast wchodzić w siebie.
+ */
+export function cornerProfileAxis(f: RoofFace, line: { p: P2; q: P2 }, near: number, w: number, others: { p: P2; q: P2 }[] = []): CornerProfileAxis | undefined {
+  const ln = lineTS(f, line.p, line.q);
+  if (!ln) return undefined;
+  const pieces = f.pieces.map((pc) => pc.map((p) => planToFace(f, p)));
+  const near2 = (x: P2, y: P2) => Math.hypot(x.u - y.u, x.v - y.v) < 1;
+  // tylko linie wychodzące z tego samego punktu (wierzchołka połaci)
+  const rivals = others
+    .filter((o) => near2(o.p, line.p) || near2(o.p, line.q) || near2(o.q, line.p) || near2(o.q, line.q))
+    .flatMap((o) => {
+      const r = lineTS(f, o.p, o.q);
+      if (!r) return [];
+      // wspólny wierzchołek: kąt wypukły (połać między liniami) albo wklęsły (połać dookoła, np. dwa kosze
+      // schodzące się w kalenicy dobudówki) – wtedy ucios leży po drugiej stronie dwusiecznej
+      const v = near2(o.p, line.p) || near2(o.q, line.p) ? line.p : line.q;
+      const V = planToFace(f, v);
+      // punkt po właściwej stronie własnej linii, ale za sąsiednią: na połaci tylko przy kącie wklęsłym
+      const back = faceToPlan(f, V.t + (ln.n.t - r.n.t) * 2, V.s + (ln.n.s - r.n.s) * 2);
+      return [{ ...r, reflex: faceContains(f, back) }];
+    });
+  const span = (c: number): [number, number] | undefined => {
+    const o = { t: ln.P.t + ln.n.t * c, s: ln.P.s + ln.n.s * c };
+    // przedział najbardziej pokrywający się z linią
+    let best: [number, number] | undefined;
+    let cover = 0;
+    for (const [lo, hi] of lineSpans(pieces, o, ln.dir)) {
+      const k = Math.min(hi, ln.len) - Math.max(lo, 0);
+      if (k > cover) {
+        cover = k;
+        best = [lo, hi];
+      }
+    }
+    if (!best) return undefined;
+    let [lo, hi] = best;
+    for (const r of rivals) {
+      // do dwusiecznej z sąsiednią linią: n_r·(o + x·dir − P_r) ≥ c (kąt wklęsły: ≤ c)
+      const k = r.reflex ? -1 : 1;
+      const c0 = k * (r.n.t * (o.t - r.P.t) + r.n.s * (o.s - r.P.s) - c);
+      const c1 = k * (r.n.t * ln.dir.t + r.n.s * ln.dir.s);
+      if (Math.abs(c1) < 1e-9) continue;
+      const x = -c0 / c1;
+      if (c1 > 0) lo = Math.max(lo, x);
+      else hi = Math.min(hi, x);
+    }
+    return hi - lo > 1e-6 ? [lo, hi] : undefined;
+  };
+  const mid = span(near + w / 2);
+  if (!mid || mid[1] - mid[0] < MIN_PIECE) return undefined;
+  const lo = span(near) ?? mid;
+  const hi = span(near + w) ?? mid;
+  // znak: cięcie liczone względem kierunku „w poprzek” osi (obrót osi o 90°)
+  const sgn = ln.n.t * -ln.dir.s + ln.n.s * ln.dir.t > 0 ? 1 : -1;
+  const cutA = (sgn * (hi[0] - lo[0])) / w;
+  const cutB = (sgn * (hi[1] - lo[1])) / w;
+  const at = (x: number): TS => ({ t: ln.P.t + ln.n.t * (near + w / 2) + ln.dir.t * x, s: ln.P.s + ln.n.s * (near + w / 2) + ln.dir.s * x });
+  return {
+    a: at(mid[0]),
+    b: at(mid[1]),
+    ...(Math.abs(cutA) > 1e-3 ? { cutA } : {}),
+    ...(Math.abs(cutB) > 1e-3 ? { cutB } : {}),
+    len: Math.max(lo[1], mid[1], hi[1]) - Math.min(lo[0], mid[0], hi[0]),
+  };
 }
 
 /**
@@ -536,13 +747,18 @@ export function segmentFixes(rafters: number[], t0: number, t1: number, maxSpaci
  * obszar, na którym leżą odcinki (więźba widoczna: pola między krokwiami z `faceBays`, odcinki bez mocowań
  * pośrednich – przykręcone na końcach do krokwi).
  */
-export function faceCdLines(f: RoofFace, spacing: number, edge: number, maxFix: number, every: boolean, pieces?: P2[][]): RoofCdLine[] {
+export function faceCdLines(f: RoofFace, spacing: number, edge: number, maxFix: number, every: boolean, pieces?: P2[][], setback?: { at: CornerSetback; w: number }): RoofCdLine[] {
   const out: RoofCdLine[] = [];
   for (const s of linePositions(f.run, spacing, edge)) {
-    for (const [t0, t1] of faceSpans(f, s, pieces ?? f.pieces)) {
-      const end0 = edgeKindAt(f, faceToPlan(f, t0, s));
-      const end1 = edgeKindAt(f, faceToPlan(f, t1, s));
-      out.push({ s, t0, t1, end0, end1, fix: pieces ? [] : segmentFixes(f.rafters, t0, t1, maxFix, every) });
+    for (const [x0, x1] of faceSpans(f, s, pieces ?? f.pieces)) {
+      const end0 = edgeKindAt(f, faceToPlan(f, x0, s));
+      const end1 = edgeKindAt(f, faceToPlan(f, x1, s));
+      // przy narożniku / koszu odcinek kończy się na boku profilu biegnącego wzdłuż krokwi narożnej / koszowej
+      const cut = setback ? trimAtCorners(f, { t: x0, s }, { t: x1, s }, setback.at, setback.w) : { A: { t: x0, s }, B: { t: x1, s } };
+      if (!cut) continue;
+      const t0 = cut.A.t;
+      const t1 = cut.B.t;
+      out.push({ s, t0, t1, end0, end1, fix: pieces ? [] : segmentFixes(f.rafters, t0, t1, maxFix, every), ...(cut.cut0 !== undefined ? { cut0: cut.cut0 } : {}), ...(cut.cut1 !== undefined ? { cut1: cut.cut1 } : {}) });
     }
   }
   return out;

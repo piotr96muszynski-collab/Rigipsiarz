@@ -17,7 +17,7 @@ import { addAtticWalls, atticWallLayout } from './atticWalls';
 import { atticRoofWallFaces } from './atticRoofWalls';
 import { addAtticWindows, atticWindowGeometry, cutoutM2, roofCdSegments, roofWindowHoles } from './atticWindows';
 import { roofBoardLayout } from './atticRoofBoards';
-import { zAt } from './atticRoof';
+import { mitredLength, zAt } from './atticRoof';
 
 export function atticRoofRequirement(a: Attic, sys: CeilingSystem, fin: FinishingSettings, grid: AtticGrid & { roof: AtticRoofGrid }): AtticResult {
   const req = emptyReq(sys.maker ?? 'rigips');
@@ -74,7 +74,9 @@ export function atticRoofRequirement(a: Attic, sys: CeilingSystem, fin: Finishin
     areaM2 += A;
     for (const l of cd) {
       // linie przerwane oknem kończą się na bocznym obramowaniu otworu
-      for (const [t0, t1] of roofCdSegments(l, fi, wins)) profile((t1 - t0) / 100);
+      // koniec przy narożniku / koszu cięty pod kątem: długość cięcia do najdalszego rogu
+      const segs = roofCdSegments(l, fi, wins);
+      segs.forEach(([t0, t1], i) => profile(mitredLength(t1 - t0, roof.profileW, i === 0 ? l.cut0 : 0, i === segs.length - 1 ? l.cut1 : 0) / 100));
       const corners = [l.end0, l.end1].filter((k) => k === 'hip' || k === 'valley').length;
       if (between) add(req.counts, 'WKRET_DREWNO', 2);
       else if (carrier) crossings += l.fix.length + corners;
@@ -84,7 +86,7 @@ export function atticRoofRequirement(a: Attic, sys: CeilingSystem, fin: Finishin
       }
     }
     for (const c of g.carriers ?? []) {
-      carrierPiece((c.s1 - c.s0) / 100);
+      carrierPiece(mitredLength(c.s1 - c.s0, roof.carrierW, c.cut0, c.cut1) / 100);
       fixes(c.fix.length);
     }
     for (const sd of g.sides ?? []) side((sd.s1 - sd.s0) / 100);
@@ -127,7 +129,7 @@ export function atticRoofRequirement(a: Attic, sys: CeilingSystem, fin: Finishin
 
   // wzdłuż krokwi narożnych i koszowych (po obu stronach linii)
   for (const lp of roof.lineProfiles) {
-    const m = lp.line.len / 100;
+    const m = lp.len / 100;
     if (between) side(m);
     else if (carrier) {
       carrierPiece(m);

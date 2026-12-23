@@ -3,9 +3,9 @@
 // koszowe) i ścianki kolankowe – z tej samej siatki co zestawienie i rysunki.
 
 import { boardById, ceilingSystemById, wallFrameDepth } from '../catalog/rigips';
-import type { AtticGrid, AtticRoofGrid } from '../calc/attic';
+import { atticProfileWidthCm, type AtticGrid, type AtticRoofGrid } from '../calc/attic';
 import { atticToPlan } from '../calc/atticPlan';
-import { faceOutlines, faceRafterSpans, faceToPlan, polyArea, sideTowardFace, zAt, type P2, type RoofFace } from '../calc/atticRoof';
+import { cutDirTS, faceOutlines, faceRafterSpans, faceToPlan, polyArea, sideTowardFace, zAt, type P2, type RoofFace, type TS } from '../calc/atticRoof';
 import { roofBoardLayout } from '../calc/atticRoofBoards';
 import { atticWindowGeometry, roofCdSegments, roofWindowHoles } from '../calc/atticWindows';
 import { layerBoards } from '../calc/ceilingLevels';
@@ -32,13 +32,13 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
   const depth = grid.depthMm / 1000;
   const timber = grid.profile.startsWith('LATA');
   const pH = grid.profileMm / 1000;
-  const pW = timber ? (grid.profile === 'LATA5030' ? 0.05 : 0.06) : grid.profile === 'KAPELUSZ' ? 0.08 : CD_W;
+  const pW = atticProfileWidthCm(grid.profile) / 100;
   const carrier = grid.carrier;
   const between = grid.frame.mount === 'between';
   // ruszt krzyżowy: profile pod płyty to „montażowe”, nośne biegną pod krokwiami
   const pMat: MatKey = timber ? 'timber' : carrier ? 'cdSec' : 'cdMain';
   const cH = (carrier?.mm ?? 0) / 1000;
-  const cW = carrier?.product === 'MFCP44' ? 0.03 : CD_W;
+  const cW = carrier ? atticProfileWidthCm(carrier.product) / 100 : CD_W;
   // więźba widoczna: elementy wzdłuż krokwi z profilu przyściennego albo profilu rusztu
   const sMat: MatKey = grid.frame.edge ? 'ud' : pMat;
   const sW = grid.frame.edge ? UD_W : pW;
@@ -64,13 +64,35 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
   };
   const on = (fc: RoofFace, p: P2, off: number): V3 => addv(M(p, zAt(fc.plane, p)), normalOf(fc), off);
   /** web – strona środnika CD względem `up`: 'a-' (połacie, up ku krokwiom) albo 'a+' (ściany, up ku płytom); null – bryła */
-  const beam = (layer: Layer3D, mat: MatKey, x: V3, y: V3, up: V3, w: number, h: number, web: WebSide | null = 'a-') => {
+  const beam = (layer: Layer3D, mat: MatKey, x: V3, y: V3, up: V3, w: number, h: number, web: WebSide | null = 'a-', cutDirs?: [V3 | undefined, V3 | undefined]) => {
     if (Math.hypot(...sub(y, x)) < 0.01) return;
+    // ucios: kierunek linii cięcia na każdym końcu → przesunięcie wzdłuż osi na 1 m szerokości (oś × up)
+    let cut: [number, number] | undefined;
+    if (cutDirs?.some(Boolean)) {
+      const ax = unit(sub(y, x));
+      const k = up[0] * ax[0] + up[1] * ax[1] + up[2] * ax[2];
+      const u = unit(addv(up, ax, -k));
+      const side: V3 = [ax[1] * u[2] - ax[2] * u[1], ax[2] * u[0] - ax[0] * u[2], ax[0] * u[1] - ax[1] * u[0]];
+      const shear = (d?: V3) => {
+        if (!d) return 0;
+        const s = d[0] * side[0] + d[1] * side[1] + d[2] * side[2];
+        return Math.abs(s) < 1e-6 ? 0 : (d[0] * ax[0] + d[1] * ax[1] + d[2] * ax[2]) / s;
+      };
+      cut = [shear(cutDirs[0]), shear(cutDirs[1])];
+      if (!cut[0] && !cut[1]) cut = undefined;
+    }
     // CD z pełnym przekrojem (środnik od strony płyt); łaty, kapelusze, UD i wieszaki zostają bryłami
     // przekrój 60×27 – wyklucza kapelusze (8 cm), MFCP 44 i niskie profile okładzin na kapeluszach
     const cd = (mat === 'cdMain' || mat === 'cdSec') && Math.abs(w - CD_W) < 1e-6 && h > 0.02 && h < 0.03 && web !== null;
     const profile = cd ? profileFor(mat, 'along', web) : undefined;
-    parts.push({ type: 'beam', layer, mat, a: x, b: y, up, w, h, owner, ...(profile ? { profile } : {}) });
+    parts.push({ type: 'beam', layer, mat, a: x, b: y, up, w, h, owner, ...(profile ? { profile } : {}), ...(cut ? { cut } : {}) });
+  };
+  /** Kierunek linii cięcia w 3D dla końca odcinka o osi a→b na płaszczyźnie (cięcie jak `RoofCdLine.cut0`) */
+  const cutDir = (fc: RoofFace, at: TS, a: TS, b: TS, cut?: number): V3 | undefined => {
+    if (cut === undefined) return undefined;
+    const L = Math.hypot(b.t - a.t, b.s - a.s) || 1;
+    const d = cutDirTS({ t: (b.t - a.t) / L, s: (b.s - a.s) / L }, cut);
+    return sub(on(fc, faceToPlan(fc, at.t + d.t, at.s + d.s), 0), on(fc, faceToPlan(fc, at.t, at.s), 0));
   };
 
   // okna dachowe i rozkład płyt (ten sam co na rysunkach i liście zakupów)
@@ -95,7 +117,12 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
     else if (vapor) for (const sh of shapes) parts.push({ type: 'face', layer: 'ceilingFrame', mat: 'vapor', pts: sh.outer.map((p) => on(fc, p, tb)), holes: sh.holes.map((l) => l.map((p) => on(fc, p, tb))), normal: n, thickness: VAPOR_T, owner });
     for (const l of g.cd) {
       // linie przerwane oknami kończą się na obramowaniu otworu
-      for (const [t0, t1] of roofCdSegments(l, fi, wins)) beam('ceilingFrame', pMat, onTS(fc, t0, l.s, tb + pH / 2), onTS(fc, t1, l.s, tb + pH / 2), n, pW, pH);
+      const A = { t: l.t0, s: l.s };
+      const B = { t: l.t1, s: l.s };
+      const segs = roofCdSegments(l, fi, wins);
+      segs.forEach(([t0, t1], i) =>
+        beam('ceilingFrame', pMat, onTS(fc, t0, l.s, tb + pH / 2), onTS(fc, t1, l.s, tb + pH / 2), n, pW, pH, 'a-', [i === 0 ? cutDir(fc, A, A, B, l.cut0) : undefined, i === segs.length - 1 ? cutDir(fc, B, A, B, l.cut1) : undefined]),
+      );
       if (grid.frame.hanger && !carrier) {
         const hh = Math.max(0.03, depth - tb + 0.04);
         for (const t of l.fix) {
@@ -107,7 +134,9 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
     }
     // ruszt krzyżowy: profile nośne pod krokwiami kulawymi, nad profilami pod płyty; wieszaki na nośnych przy boku krokwi
     for (const c of g.carriers ?? []) {
-      beam('ceilingFrame', 'cdMain', on(fc, faceToPlan(fc, c.t, c.s0), tb + pH + cH / 2), on(fc, faceToPlan(fc, c.t, c.s1), tb + pH + cH / 2), n, cW, cH);
+      const A = { t: c.t, s: c.s0 };
+      const B = { t: c.t, s: c.s1 };
+      beam('ceilingFrame', 'cdMain', on(fc, faceToPlan(fc, c.t, c.s0), tb + pH + cH / 2), on(fc, faceToPlan(fc, c.t, c.s1), tb + pH + cH / 2), n, cW, cH, 'a-', [cutDir(fc, A, A, B, c.cut0), cutDir(fc, B, A, B, c.cut1)]);
       if (!grid.frame.hanger) continue;
       const hh = Math.max(0.03, depth - tb - pH + 0.04);
       const across = unit(sub(on(fc, faceToPlan(fc, c.t, c.s0 + 1), 0), on(fc, faceToPlan(fc, c.t, c.s0), 0)));
@@ -152,24 +181,23 @@ export function buildAtticRoof(a: Attic, grid: AtticGrid & { roof: AtticRoofGrid
     for (const sd of x.side) beam('ceilingFrame', pMat, P(sd.u, sd.s0, tb + pH / 2), P(sd.u, sd.s1, tb + pH / 2), n, pW, pH);
   }
 
-  // profile wzdłuż krokwi narożnych i koszowych: odsunięte od linii w głąb płaszczyzny
+  // profile wzdłuż krokwi narożnych i koszowych: oś odsunięta od linii w głąb płaszczyzny, końce na ucios
+  // (do ściany, kalenicy, załamania i do sąsiedniego takiego profilu) – z siatki, jak na rysunkach
   const faces = grid.roof.roof.faces;
   for (const lp of grid.roof.lineProfiles) {
     const fc = faces[lp.face];
-    // strona linii po płaszczyźnie `fc` – środek ciężkości wklęsłej połaci (np. przy koszach) bywa po drugiej stronie
-    const side = sideTowardFace(fc, lp.line.p, lp.line.q);
     // ruszt krzyżowy: profil nośny nad profilami pod płyty; więźba widoczna: element przy boku krokwi narożnej
     const w = between ? sW : carrier ? cW : pW;
-    const k = (between ? rw / 2 + sW / 2 : w / 2 + 0.01) * 100;
-    const p: P2 = { u: lp.line.p.u + side.u * k, v: lp.line.p.v + side.v * k };
-    const q: P2 = { u: lp.line.q.u + side.u * k, v: lp.line.q.v + side.v * k };
+    const p = faceToPlan(fc, lp.a.t, lp.a.s);
+    const q = faceToPlan(fc, lp.b.t, lp.b.s);
     const off = carrier ? tb + pH + cH / 2 : tb + pH / 2;
-    beam('ceilingFrame', between ? sMat : carrier ? 'cdMain' : pMat, on(fc, p, off), on(fc, q, off), normalOf(fc), w, carrier ? cH : pH);
+    beam('ceilingFrame', between ? sMat : carrier ? 'cdMain' : pMat, on(fc, p, off), on(fc, q, off), normalOf(fc), w, carrier ? cH : pH, 'a-', [cutDir(fc, lp.a, lp.a, lp.b, lp.cutA), cutDir(fc, lp.b, lp.a, lp.b, lp.cutB)]);
     if (carrier && grid.frame.hanger) {
       const hh = Math.max(0.03, depth - tb - pH + 0.04);
       const ax = unit(sub(on(fc, q, 0), on(fc, p, 0)));
+      const len = Math.hypot(lp.b.t - lp.a.t, lp.b.s - lp.a.s) || 1;
       for (const d of lp.fix) {
-        const x = { u: p.u + ((q.u - p.u) * d) / lp.line.len, v: p.v + ((q.v - p.v) * d) / lp.line.len };
+        const x = { u: p.u + ((q.u - p.u) * d) / len, v: p.v + ((q.v - p.v) * d) / len };
         beam('ceilingFrame', 'hanger', on(fc, x, tb + pH), on(fc, x, tb + pH + hh), ax, ES_W, 0.004);
       }
     }

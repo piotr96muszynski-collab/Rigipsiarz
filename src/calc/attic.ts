@@ -7,7 +7,7 @@
 import { ceilingSystemById, type AtticCarrier, type AtticFrame, type CeilingSystem } from '../catalog/rigips';
 import { ceilingBoardsMm, ceilingDepth } from './ceilingLevels';
 import type { Attic } from '../model/types';
-import { atticRoof, faceBays, faceCdLines, faceRafterSpans, hasRoofCorners, piecesAreaM2, type AtticRoof, type P2, type RoofCdLine, type RoofFace, type RoofLine } from './atticRoof';
+import { atticRoof, cornerProfileAxis, faceBays, faceCdLines, faceRafterSpans, hasRoofCorners, piecesAreaM2, planToFace, sideTowardFace, trimAtCorners, type AtticRoof, type P2, type RoofCdLine, type RoofEdge, type RoofFace, type RoofLine, type TS } from './atticRoof';
 
 export interface SecPt {
   x: number;
@@ -311,6 +311,9 @@ export interface RoofRafterLine {
   s0: number;
   s1: number;
   fix: number[];
+  /** Cięcia końców pod kątem przy narożniku / koszu (jak `RoofCdLine.cut0`) */
+  cut0?: number;
+  cut1?: number;
 }
 
 /** Profil wzdłuż krokwi narożnej albo koszowej po jednej stronie linii */
@@ -318,8 +321,16 @@ export interface AtticRoofLineProfile {
   line: RoofLine;
   /** Płaszczyzna, po której stronie leży profil */
   face: number;
-  /** Mocowania do krokwi narożnej / koszowej: odległości od początku linii (po skosie), cm */
+  /** Mocowania do krokwi narożnej / koszowej: odległości od początku osi profilu `a` (po skosie), cm */
   fix: number[];
+  /** Oś profilu na płaszczyźnie (t, s): odsunięta od linii, końce przycięte do obrysu i do sąsiedniego profilu */
+  a: TS;
+  b: TS;
+  /** Cięcia końców pod kątem (jak `RoofCdLine.cut0`) */
+  cutA?: number;
+  cutB?: number;
+  /** Długość do ucięcia, cm */
+  len: number;
 }
 
 export interface AtticRoofGrid {
@@ -329,7 +340,21 @@ export interface AtticRoofGrid {
   structure: AtticRoof;
   faces: AtticRoofFaceGrid[];
   lineProfiles: AtticRoofLineProfile[];
+  /** Szerokość profilu pod płyty i profilu nośnego (ruszt krzyżowy), cm – do długości cięcia pod kątem */
+  profileW: number;
+  carrierW: number;
 }
+
+/** Szerokość profilu rusztu poddasza (strona przy płycie), cm */
+export function atticProfileWidthCm(product: string): number {
+  if (product === 'LATA5030') return 5;
+  if (product === 'KAPELUSZ') return 8;
+  if (product === 'MFCP44') return 3;
+  return 6;
+}
+
+/** Odstęp między linią narożnika / kosza a bokiem profilu biegnącego wzdłuż niej, cm */
+export const ATTIC_CORNER_GAP = 1;
 
 
 /** Mocowania profilu wzdłuż linii długości `len`: oba końce i pośrednie co max `spacing`, cm */
@@ -473,6 +498,30 @@ export function atticGrid(a: Attic, sys: CeilingSystem = ceilingSystemById(a.sys
     // ruszt krzyżowy: profil pod płyty krzyżuje się z profilem nośnym pod każdą krokwią
     const every = frame.mount === 'direct' || !!carrier;
     const half = a.rafterWidth / 2;
+    // geometria styku przy narożnikach i koszach, cm: wysokość rusztu nad licem płyt, szerokości profili
+    const pW = atticProfileWidthCm(profile);
+    const cW = carrier ? atticProfileWidthCm(carrier.product) : 0;
+    const lineW = carrier ? cW : pW;
+    const frameH = (boardsMm + profileMm) / 10;
+    const lineH = frameH + (carrier?.mm ?? 0) / 10;
+    /**
+     * Kosz od środka to krawędź wystająca: ruszty obu płaszczyzn (wysokości `h` nad licem płyt) zachodziłyby
+     * na siebie, więc cofają się od linii o h·tg(połowy kąta między płaszczyznami). Narożnik dachu jest
+     * kątem wewnętrznym – tam ruszty się rozchodzą.
+     */
+    const inset = (face: RoofFace, e: Pick<RoofEdge, 'kind' | 'other'>, h: number) => {
+      const o = e.kind === 'valley' && e.other !== undefined ? lining.faces[e.other] : undefined;
+      if (!o) return 0;
+      const n = (f: RoofFace) => {
+        const l = Math.hypot(f.plane.a, f.plane.b, 1);
+        return [-f.plane.a / l, -f.plane.b / l, 1 / l];
+      };
+      const [x, y] = [n(face), n(o)];
+      const ang = Math.acos(Math.min(1, Math.max(-1, x[0] * y[0] + x[1] * y[1] + x[2] * y[2])));
+      return h * Math.tan(ang / 2);
+    };
+    /** Odległość bliższego boku profilu wzdłuż krokwi narożnej / koszowej od linii */
+    const lineNear = (face: RoofFace, e: Pick<RoofEdge, 'kind' | 'other'>) => inset(face, e, lineH) + ATTIC_CORNER_GAP;
     const faces: AtticRoofFaceGrid[] = lining.faces.map((face) => {
       if (between) {
         // więźba widoczna: płyty i poprzeczki w polach między krokwiami, elementy wzdłuż obu boków krokwi
@@ -480,17 +529,40 @@ export function atticGrid(a: Attic, sys: CeilingSystem = ceilingSystemById(a.sys
         const sides = faceRafterSpans(face, face.rafters.flatMap((t) => [t - half, t + half]), face.pieces).map((sp) => ({ ...sp, fix: [] }));
         return { face, cd: faceCdLines(face, cdSpacing, ATTIC_CD_EDGE, maxHanger, false, boardPieces), sides, boardPieces, boardAreaM2: piecesAreaM2(face, boardPieces) };
       }
-      const cd = faceCdLines(face, cdSpacing, ATTIC_CD_EDGE, maxHanger, every);
-      // profil nośny pod każdą krokwią kulawą: od krawędzi do krawędzi płaszczyzny, wieszaki jak w zwykłym ruszcie krzyżowym
-      const carriers = carrier ? faceRafterSpans(face).map((sp) => ({ ...sp, fix: cdLinePositions(sp.s1 - sp.s0, maxHanger).map((x) => Math.round((sp.s0 + x) * 10) / 10) })) : undefined;
+      const cd = faceCdLines(face, cdSpacing, ATTIC_CD_EDGE, maxHanger, every, undefined, { at: (e) => (carrier ? inset(face, e, frameH) : lineNear(face, e) + pW), w: pW });
+      // profil nośny pod każdą krokwią kulawą: do boku profilu nośnego wzdłuż krokwi narożnej / koszowej, wieszaki jak w zwykłym ruszcie krzyżowym
+      const carriers = carrier
+        ? faceRafterSpans(face).flatMap((sp): RoofRafterLine[] => {
+            const cut = trimAtCorners(face, { t: sp.t, s: sp.s0 }, { t: sp.t, s: sp.s1 }, (e) => lineNear(face, e) + cW, cW);
+            if (!cut) return [];
+            const s0 = cut.A.s;
+            const s1 = cut.B.s;
+            return [{ t: sp.t, s0, s1, fix: cdLinePositions(s1 - s0, maxHanger).map((x) => Math.round((s0 + x) * 10) / 10), ...(cut.cut0 !== undefined ? { cut0: cut.cut0 } : {}), ...(cut.cut1 !== undefined ? { cut1: cut.cut1 } : {}) }];
+          })
+        : undefined;
       return { face, cd, carriers, boardAreaM2: face.areaM2 };
     });
     // wzdłuż krokwi narożnej / koszowej po obu stronach linii: podparcie końców profili i krawędzi płyt
     // (ruszt krzyżowy – profil nośny, więźba widoczna – element wzdłuż boku krokwi)
-    const lineProfiles: AtticRoofLineProfile[] = lining.lines
-      .filter((l) => l.kind === 'hip' || l.kind === 'valley')
-      .flatMap((line) => line.faces.map((fi) => ({ line, face: fi, fix: between ? [] : lineFixes(line.len, maxHanger) })));
-    roof = { roof: lining, structure: struct, faces, lineProfiles };
+    const corners = lining.lines.filter((l) => l.kind === 'hip' || l.kind === 'valley');
+    const lineProfiles: AtticRoofLineProfile[] = corners.flatMap((line) =>
+      line.faces.flatMap((fi, k): AtticRoofLineProfile[] => {
+        const face = lining.faces[fi];
+        if (between) {
+          // element przy boku krokwi narożnej / koszowej
+          const side = sideTowardFace(face, line.p, line.q);
+          const off = a.rafterWidth / 2 + (frame.edge ? 2.8 : pW) / 2;
+          const at = (p: P2) => planToFace(face, { u: p.u + side.u * off, v: p.v + side.v * off });
+          return [{ line, face: fi, fix: [], a: at(line.p), b: at(line.q), len: line.len }];
+        }
+        const edge = { kind: line.kind, other: line.faces[1 - k] };
+        const others = corners.filter((o) => o !== line && o.faces.includes(fi));
+        const axis = cornerProfileAxis(face, line, lineNear(face, edge), lineW, others);
+        if (!axis) return [];
+        return [{ line, face: fi, fix: lineFixes(Math.hypot(axis.b.t - axis.a.t, axis.b.s - axis.a.s), maxHanger), ...axis }];
+      }),
+    );
+    roof = { roof: lining, structure: struct, faces, lineProfiles, profileW: pW, carrierW: cW };
     // przy połaci narożnej nie ma ściany szczytowej
     if (a.ends?.every((e) => e === 'hip')) for (let i = warnings.length - 1; i >= 0; i--) if (warnings[i].startsWith('Skrajna krokiew')) warnings.splice(i, 1);
     const hips = lining.lines.filter((l) => l.kind === 'hip').length;
@@ -498,11 +570,13 @@ export function atticGrid(a: Attic, sys: CeilingSystem = ceilingSystemById(a.sys
     const along = between
       ? `wzdłuż boków krokwi narożnej i koszowej biegnie ${(frame.edge ? 'profil przyścienny' : label)} przykręcony do krokwi, poprzeczki w polach dochodzą do niego przycięte pod kątem`
       : carrier
-        ? `${label} dochodzą do linii narożnika / kosza przycięte pod kątem, a wzdłuż krokwi narożnej i koszowej po obu stronach biegnie ${carrier.label} na ${frame.hangerLabel ?? 'wieszakach'} co max ${maxHanger} cm; końce profili pod płyty połączone z nim ${carrier.cross ? (carrier.crossLabel ?? 'łącznikiem krzyżowym') : 'wkrętami'}`
-        : `${label} dochodzą do linii narożnika / kosza przycięte pod kątem, a wzdłuż krokwi narożnej i koszowej po obu stronach biegnie ${label} ${frame.mount === 'direct' ? 'przykręcony' : `na ${frame.hangerLabel ?? 'wieszakach'}`} co max ${maxHanger} cm; końce profili przykręcone do niego (2 wkręty)`;
+        ? `wzdłuż krokwi narożnej i koszowej po obu stronach biegnie ${carrier.label} na ${frame.hangerLabel ?? 'wieszakach'} co max ${maxHanger} cm, ${ATTIC_CORNER_GAP} cm od linii narożnika / kosza; profile nośne pod krokwiami kulawymi dochodzą do jego boku przycięte pod kątem, a ${label} przechodzą pod nim do linii i są z nim połączone ${carrier.cross ? (carrier.crossLabel ?? 'łącznikiem krzyżowym') : 'wkrętami'}`
+        : `wzdłuż krokwi narożnej i koszowej po obu stronach biegnie ${label} ${frame.mount === 'direct' ? 'przykręcony' : `na ${frame.hangerLabel ?? 'wieszakach'}`} co max ${maxHanger} cm, ${ATTIC_CORNER_GAP} cm od linii narożnika / kosza; profile poprzeczne nie przechodzą przez niego – kończą się na jego boku, przycięte pod kątem i przykręcone (2 wkręty); tam, gdzie na jednej połaci schodzą się dwa takie profile, stykają się na ucios`;
     assumptions.push(
       `Dach z ${[hips ? `narożnikami (${hips})` : '', valleys ? `koszami (${valleys})` : ''].filter(Boolean).join(' i ')}: karty producentów nie mają detali narożników ani koszy – przyjęto, że ${along}.`,
       ...(carrier ? [`Ruszt krzyżowy przy narożnikach i koszach: ${carrier.label} pod każdą krokwią kulawą, skrócony do krokwi narożnej / koszowej.`] : []),
+      ...(between ? [] : ['Długości profili przy narożnikach i koszach to długości cięcia: od najdalszego do najdalszego rogu końca ciętego pod kątem.']),
+      ...(valleys && !between ? ['Przy koszu (krawędź wystająca do wnętrza) ruszty obu połaci cofnięte od linii kosza tak, żeby się nie stykały nad płytami.'] : []),
       'Połać narożna ma ten sam kąt co skosy, a ścianka kolankowa pod nią tę samą wysokość co z lewej strony; krokwie kulawe co rozstaw krokwi, symetrycznie od osi kalenicy.',
       ...(valleys ? ['Dobudówka: ten sam kąt, ścianka kolankowa i jętki co po tej stronie poddasza; krokwie od końca dobudówki co rozstaw krokwi.'] : []),
       ...(valleys ? ['Kosz od środka to krawędź zewnętrzna pod kątem rozwartym – wykończenie jak „Krawędzie zewnętrzne pod kątem nietypowym” w ustawieniach wykończenia.'] : []),
