@@ -120,6 +120,11 @@ export interface BeamPart {
   owner: string;
   /** Profil stalowy wzdłuż osi belki (a = wysokość wzdłuż `up`, b = szerokość) */
   profile?: ProfileSpec;
+  /**
+   * Końce a i b cięte pod kątem (ucios w płaszczyźnie szerokości): przesunięcie końca wzdłuż osi a→b
+   * na 1 m szerokości w kierunku oś × `up`. Brak = cięcie proste.
+   */
+  cut?: [number, number];
 }
 
 export type Part3D = BoxPart | SlabPart | PanelPart | CylPart | FacePart | BeamPart;

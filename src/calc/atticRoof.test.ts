@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { atticRequirement } from './atticMaterials';
 import { allCeilingSystems } from '../catalog/rigips';
 import { createAttic, createLining } from '../model/factory';
-import { atticRoof, faceCdLines, faceContains, faceOutlines, hasRoofCorners, polyArea, sideTowardFace } from './atticRoof';
+import { atticRoof, cutDirTS, faceCdLines, faceContains, faceOutlines, hasRoofCorners, mitredLength, planToFace, polyArea, sideTowardFace, type RoofFace, type TS } from './atticRoof';
+import { ATTIC_CORNER_GAP, atticGrid } from './attic';
 
 const base = { width: 800, length: 1000, kneeLeft: 100, kneeRight: 100, pitch: 45, collarHeight: undefined };
 const total = (r: ReturnType<typeof atticRoof>) => r.faces.reduce((s, f) => s + f.areaM2, 0);
@@ -117,9 +118,10 @@ describe('ruszt krzyżowy przy narożnikach i koszach', () => {
   it('ilości: nośne, wieszaki tylko na nośnych, łącznik na skrzyżowaniach i końcach', () => {
     const carriers = roof.faces.flatMap((g) => g.carriers ?? []);
     const lines = roof.lineProfiles;
-    const cdM = roof.faces.flatMap((g) => g.cd).reduce((s, l) => s + l.t1 - l.t0, 0) / 100;
+    // długości cięcia: końce przy narożniku / koszu pod kątem
+    const cdM = roof.faces.flatMap((g) => g.cd).reduce((s, l) => s + mitredLength(l.t1 - l.t0, roof.profileW, l.cut0, l.cut1), 0) / 100;
     const same = carrier.product === r.grid.profile;
-    const carrierM = carriers.reduce((s, c) => s + (c.s1 - c.s0), 0) / 100 + lines.reduce((s, l) => s + l.line.len, 0) / 100 + (same ? cdM : 0);
+    const carrierM = carriers.reduce((s, c) => s + mitredLength(c.s1 - c.s0, roof.carrierW, c.cut0, c.cut1), 0) / 100 + lines.reduce((s, l) => s + l.len, 0) / 100 + (same ? cdM : 0);
     const got = (r.req.pieces[carrier.product] ?? []).reduce((s, x) => s + x, 0);
     expect(got).toBeCloseTo(carrierM, 1);
     const hangers = carriers.reduce((s, c) => s + c.fix.length, 0) + lines.reduce((s, l) => s + l.fix.length, 0);
@@ -210,5 +212,113 @@ describe('dach kopertowy z dobudówką (T) i sufitem pod jętkami', () => {
           expect(faceContains(f, p)).toBe(true);
         }
       }
+  });
+});
+
+describe('styk profili przy narożnikach i koszach', () => {
+  /** Odległość punktu płaszczyzny od linii narożnika / kosza, cm (w płaszczyźnie) */
+  const dist = (f: RoofFace, line: { p: { u: number; v: number }; q: { u: number; v: number } }, x: TS) => {
+    const P = planToFace(f, line.p);
+    const Q = planToFace(f, line.q);
+    const L = Math.hypot(Q.t - P.t, Q.s - P.s);
+    return Math.abs((x.t - P.t) * (Q.s - P.s) - (x.s - P.s) * (Q.t - P.t)) / L;
+  };
+  /** Rogi odcinka szerokości w o osi A–B i cięciach końców */
+  const corners = (A: TS, B: TS, w: number, cut0 = 0, cut1 = 0): TS[] => {
+    const L = Math.hypot(B.t - A.t, B.s - A.s);
+    const ax = { t: (B.t - A.t) / L, s: (B.s - A.s) / L };
+    const end = (X: TS, cut: number) => {
+      const d = cutDirTS(ax, cut);
+      return [-1, 1].map((k) => ({ t: X.t + (d.t * k * w) / 2, s: X.s + (d.s * k * w) / 2 }));
+    };
+    return [...end(A, cut0), ...end(B, cut1)];
+  };
+
+  const a = createAttic({ ...base, ends: ['hip', 'hip'] });
+  const roof = atticGrid(a).roof!;
+  const W = roof.profileW;
+
+  it('profile poprzeczne nie przechodzą przez profil wzdłuż krokwi narożnej – kończą się na jego boku, pod kątem', () => {
+    let ends = 0;
+    for (const [fi, g] of roof.faces.entries()) {
+      const lines = roof.lineProfiles.filter((lp) => lp.face === fi);
+      for (const l of g.cd) {
+        const pts = corners({ t: l.t0, s: l.s }, { t: l.t1, s: l.s }, W, l.cut0, l.cut1);
+        // żaden róg odcinka nie leży w pasie profilu wzdłuż linii (bok dalszy: odstęp + szerokość)
+        for (const lp of lines) for (const x of pts) expect(dist(g.face, lp.line, x)).toBeGreaterThan(ATTIC_CORNER_GAP + W - 0.01);
+        for (const [kind, cut, X] of [[l.end0, l.cut0, { t: l.t0, s: l.s }], [l.end1, l.cut1, { t: l.t1, s: l.s }]] as const) {
+          if (kind !== 'hip') continue;
+          ends++;
+          // koniec cięty równolegle do linii narożnika: oba rogi tak samo daleko od niej, na boku profilu
+          expect(cut).toBeDefined();
+          const near = Math.min(...lines.map((lp) => dist(g.face, lp.line, X)));
+          expect(near).toBeCloseTo(ATTIC_CORNER_GAP + W, 3);
+        }
+      }
+    }
+    expect(ends).toBeGreaterThan(20);
+  });
+
+  it('profile wzdłuż krokwi narożnej: 1 cm od linii, na szczycie połaci narożnej stykają się na ucios', () => {
+    expect(roof.lineProfiles).toHaveLength(8);
+    const hip0 = roof.roof.faces.findIndex((f) => f.key === 'hip0');
+    const f = roof.roof.faces[hip0];
+    const [x, y] = roof.lineProfiles.filter((lp) => lp.face === hip0);
+    for (const lp of [x, y]) {
+      expect(dist(f, lp.line, lp.a)).toBeCloseTo(ATTIC_CORNER_GAP + W / 2, 3);
+      expect(dist(f, lp.line, lp.b)).toBeCloseTo(ATTIC_CORNER_GAP + W / 2, 3);
+      // krótszy niż linia narożnika nie jest potrzebny: długość cięcia zbliżona do linii, nie dłuższa o więcej niż ucios
+      expect(Math.abs(lp.len - lp.line.len)).toBeLessThan(15);
+    }
+    // wspólny szczyt: rogi końców obu profili pokrywają się (ucios po dwusiecznej), osie się nie krzyżują
+    const top = (lp: typeof x) => (lp.a.s > lp.b.s ? { X: lp.a, cut: lp.cutA } : { X: lp.b, cut: lp.cutB });
+    const cx = corners(top(x).X, top(x).X === x.a ? x.b : x.a, W, top(x).cut, 0).slice(0, 2);
+    const cy = corners(top(y).X, top(y).X === y.a ? y.b : y.a, W, top(y).cut, 0).slice(0, 2);
+    for (const p of cx) expect(Math.min(...cy.map((q) => Math.hypot(p.t - q.t, p.s - q.s)))).toBeLessThan(0.01);
+  });
+
+  it('zestawienie: profile liczone długością cięcia, krótsze niż przed poprawką (bez przechodzenia przez narożnik)', () => {
+    const r = atticRequirement(a);
+    const got = (r.req.pieces[r.grid.profile] ?? []).reduce((s, x) => s + x, 0);
+    const cd = roof.faces.flatMap((g) => g.cd).reduce((s, l) => s + mitredLength(l.t1 - l.t0, W, l.cut0, l.cut1), 0) / 100;
+    const along = roof.lineProfiles.reduce((s, l) => s + l.len, 0) / 100;
+    expect(got).toBeCloseTo(cd + along, 1);
+    // odcinki do samej linii narożnika (stare wyliczenie) byłyby dłuższe
+    const old = roof.faces.reduce((s, g) => s + faceCdLines(g.face, r.grid.cdSpacing, 10, 100, false).reduce((t, l) => t + l.t1 - l.t0, 0), 0) / 100;
+    expect(cd).toBeLessThan(old);
+    // koniec każdego odcinka przy narożniku przykręcony 2 wkrętami
+    const ends = roof.faces.flatMap((g) => g.cd).reduce((n, l) => n + [l.end0, l.end1].filter((k) => k === 'hip').length, 0);
+    expect(r.req.counts.LN9).toBeGreaterThanOrEqual(2 * ends);
+  });
+
+  it('kosz: ruszty obu połaci cofnięte od linii, dwa profile na skosie stykają się w kalenicy dobudówki', () => {
+    const b = createAttic({ ...base, pitch: 40, collarHeight: 400, ends: ['hip', 'gable'], wings: [{ id: 'w', side: 'left', at: 500, width: 480, length: 300, end: 'gable' }] });
+    const rb = atticGrid(b).roof!;
+    const left = rb.roof.faces.findIndex((f) => f.key === 'left');
+    const valleys = rb.lineProfiles.filter((lp) => lp.line.kind === 'valley');
+    expect(valleys).toHaveLength(4);
+    // dalej od linii niż przy narożniku dachu (krawędź wystająca do wnętrza)
+    for (const lp of valleys) expect(dist(rb.roof.faces[lp.face], lp.line, lp.a)).toBeGreaterThan(ATTIC_CORNER_GAP + rb.profileW / 2 + 1);
+    const [v0, v1] = valleys.filter((lp) => lp.face === left);
+    // pełna długość kosza, a nie urwany kawałek; końce spotykają się w jednym punkcie
+    expect(v0.len).toBeGreaterThan(v0.line.len - 1);
+    const gap = Math.min(...[v0.a, v0.b].flatMap((p) => [v1.a, v1.b].map((q) => Math.hypot(p.t - q.t, p.s - q.s))));
+    expect(gap).toBeLessThan(0.01);
+  });
+
+  it('ruszt krzyżowy: profile nośne pod krokwiami kulawymi kończą się na boku profilu nośnego wzdłuż narożnika', () => {
+    const sys = allCeilingSystems().find((s) => s.atticFrame?.carrier?.cross)!;
+    const rc = atticGrid(createAttic({ ...base, ends: ['hip', 'hip'], systemId: sys.id, woolUnder: 0 }), sys).roof!;
+    let n = 0;
+    for (const [fi, g] of rc.faces.entries()) {
+      const lines = rc.lineProfiles.filter((lp) => lp.face === fi);
+      for (const c of g.carriers ?? [])
+        for (const x of corners({ t: c.t, s: c.s0 }, { t: c.t, s: c.s1 }, rc.carrierW, c.cut0, c.cut1))
+          for (const lp of lines) {
+            n++;
+            expect(dist(g.face, lp.line, x)).toBeGreaterThan(ATTIC_CORNER_GAP + rc.carrierW - 0.01);
+          }
+    }
+    expect(n).toBeGreaterThan(50);
   });
 });

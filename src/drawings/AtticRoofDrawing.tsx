@@ -2,7 +2,7 @@
 // i kalenic oraz rozwinięcie każdej płaszczyzny z krokwiami, odcinkami rusztu i punktami mocowania.
 
 import type { AtticGrid, AtticRoofGrid } from '../calc/attic';
-import { faceRafterSpans, planToFace, type P2, type RoofFace } from '../calc/atticRoof';
+import { faceRafterSpans, mitredLength, planToFace, type P2, type RoofFace } from '../calc/atticRoof';
 import type { RoofBoardLayer } from '../calc/atticRoofBoards';
 import { roofCdSegments, windowFixPoints, type RoofWindowGeom } from '../calc/atticWindows';
 import { PRODUCTS, boardById } from '../catalog/rigips';
@@ -186,7 +186,7 @@ export function AtticRoofFaceDrawing({
             )}
             {(between ? Math.abs(l.t1 - l.t0 - bayW) > 1 : l.end0 === 'hip' || l.end0 === 'valley' || l.end1 === 'hip' || l.end1 === 'valley') && (
               <text x={(X(l.t0) + X(l.t1)) / 2} y={Y(l.s) - f * 0.35} fontSize={f * 0.6} textAnchor="middle" fill={lineColor}>
-                {cm(l.t1 - l.t0)}
+                {cm(mitredLength(l.t1 - l.t0, grid.roof.profileW, l.cut0, l.cut1))}
               </text>
             )}
           </g>
@@ -221,12 +221,17 @@ export function AtticRoofFaceDrawing({
         {winPts.map(([t, s], k) => (
           <circle key={`wp${k}`} cx={X(t)} cy={Y(s)} r={f * 0.3} fill={C.hanger} stroke="#fff" strokeWidth={0.8} {...nss} />
         ))}
-        {/* mocowania profili wzdłuż krokwi narożnej / koszowej */}
-        {lines.flatMap((lp, i) => {
-          const a = L(lp.line.p);
-          const b = L(lp.line.q);
-          const k = Math.hypot(b.x - a.x, b.y - a.y) / lp.line.len;
-          return lp.fix.map((d) => <circle key={`${i}-${d}`} cx={a.x + ((b.x - a.x) / Math.hypot(b.x - a.x, b.y - a.y)) * d * k} cy={a.y + ((b.y - a.y) / Math.hypot(b.x - a.x, b.y - a.y)) * d * k} r={f * 0.3} fill={C.hanger} stroke="#fff" strokeWidth={0.8} {...nss} />);
+        {/* profile wzdłuż krokwi narożnej / koszowej (oś) i ich mocowania */}
+        {lines.map((lp, i) => {
+          const len = Math.hypot(lp.b.t - lp.a.t, lp.b.s - lp.a.s) || 1;
+          return (
+            <g key={`lp${i}`}>
+              <line x1={X(lp.a.t)} y1={Y(lp.a.s)} x2={X(lp.b.t)} y2={Y(lp.b.s)} stroke={between ? C.ud : C.main} strokeWidth={between ? 2 : 3} {...nss} />
+              {lp.fix.map((d) => (
+                <circle key={d} cx={X(lp.a.t + ((lp.b.t - lp.a.t) * d) / len)} cy={Y(lp.a.s + ((lp.b.s - lp.a.s) * d) / len)} r={f * 0.3} fill={C.hanger} stroke="#fff" strokeWidth={0.8} {...nss} />
+              ))}
+            </g>
+          );
         })}
         <ChainV ys={[0, ...[...new Set(cd.map((l) => l.s))].map(Y), run]} x={0} off={-f * 1.6} f={f * 0.75} color={C.main} />
         <Dim x1={0} y1={run} x2={W} y2={run} off={f * 2.2} f={f} label={cm(W)} />
@@ -238,20 +243,20 @@ export function AtticRoofFaceDrawing({
       <Legend
         items={[
           { color: RAFTER, label: `krokwie${hasCorner ? ' (kulawe – skrócone do narożnika / kosza)' : ''} co ${cm(attic.rafterSpacing)} cm${between ? ', widoczne pod płytami' : ''}` },
-          ...(carrier ? [{ color: C.main, label: `${carrierName} pod każdą krokwią – ${carriers.length} odc., razem ${cm(carriers.reduce((s, c) => s + c.s1 - c.s0, 0))} cm` }] : []),
+          ...(carrier ? [{ color: C.main, label: `${carrierName} pod każdą krokwią – ${carriers.length} odc., razem ${cm(carriers.reduce((s, c) => s + mitredLength(c.s1 - c.s0, grid.roof.carrierW, c.cut0, c.cut1), 0))} cm` }] : []),
           {
             color: lineColor,
             label: between
               ? `${profName} – poprzeczki w polach między krokwiami, ${cd.length} szt., razem ${cm(cd.reduce((s, l) => s + l.t1 - l.t0, 0))} cm, przykręcone na końcach`
-              : `${profName} w poprzek krokwi – ${cd.length} odc., razem ${cm(cd.reduce((s, l) => s + l.t1 - l.t0, 0))} cm`,
+              : `${profName} w poprzek krokwi – ${cd.length} odc., razem ${cm(cd.reduce((s, l) => s + mitredLength(l.t1 - l.t0, grid.roof.profileW, l.cut0, l.cut1), 0))} cm${hasCorner ? ' (długości cięcia, końce przy narożniku / koszu pod kątem)' : ''}`,
           },
           ...(between
             ? [{ color: C.ud, label: `${edgeName || profName} wzdłuż boków krokwi${hasCorner ? ', także krokwi narożnej / koszowej' : ''} – ${sides.length + lines.length} odc.` }]
             : [{ color: C.hanger, label: `${fr.hanger ? fr.hangerLabel : 'mocowanie do krokwi'} – ${fixes + lineFixes + winPts.length} szt.${lineFixes ? ` (w tym ${lineFixes} na krokwi narożnej / koszowej)` : ''}${winPts.length ? ` (w tym ${winPts.length} przy oknach)` : ''}` }]),
           ...(carrier ? [{ color: INK, label: `${carrier.cross ? (carrier.crossLabel ?? 'łącznik krzyżowy') : 'skręcenie profili'} na skrzyżowaniach – ${crossings} szt. (+ końce przy narożniku / koszu)` }] : []),
           ...(wins.length ? [{ color: C.extra, label: `obramowanie otworu okna z ${profName}` }] : []),
-          ...(lines.some((l) => l.line.kind === 'hip') && !between ? [{ color: ROOF_LINE_COLOR.hip, label: `narożnik dachu: ${carrier ? carrierName : profName} wzdłuż krokwi narożnej, końce profili ${carrier ? 'połączone' : 'przykręcone'}` }] : []),
-          ...(lines.some((l) => l.line.kind === 'valley') && !between ? [{ color: ROOF_LINE_COLOR.valley, label: `kosz: ${carrier ? carrierName : profName} wzdłuż krokwi koszowej, końce profili ${carrier ? 'połączone' : 'przykręcone'}` }] : []),
+          ...(lines.some((l) => l.line.kind === 'hip') && !between ? [{ color: ROOF_LINE_COLOR.hip, label: `narożnik dachu: ${carrier ? carrierName : profName} wzdłuż krokwi narożnej – ${lines.filter((l) => l.line.kind === 'hip').map((l) => cm(l.len)).join(' + ')} cm; ${carrier ? 'profile pod płyty połączone z nim' : 'profile poprzeczne dochodzą do jego boku, przykręcone'}` }] : []),
+          ...(lines.some((l) => l.line.kind === 'valley') && !between ? [{ color: ROOF_LINE_COLOR.valley, label: `kosz: ${carrier ? carrierName : profName} wzdłuż krokwi koszowej – ${lines.filter((l) => l.line.kind === 'valley').map((l) => cm(l.len)).join(' + ')} cm; ${carrier ? 'profile pod płyty połączone z nim' : 'profile poprzeczne dochodzą do jego boku, przykręcone'}` }] : []),
           ...(fr.edge && !between && face.edges.some((e) => e.kind === 'wall') ? [{ color: C.ud, label: `${edgeName} na ścianach` }] : []),
         ]}
       />
