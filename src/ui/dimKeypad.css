@@ -275,3 +275,13 @@
   padding: 2px 8px;
   font-weight: 700;
 }
+
+/* rysunek nad wartością: pokazuje, który wymiar się wpisuje (np. przekrój poddasza) */
+.dimkp-pic {
+  display: flex;
+  justify-content: center;
+}
+.dimkp-pic svg {
+  width: 100%;
+  max-height: min(150px, 19dvh);
+}

@@ -3,6 +3,7 @@ const P = {
   back: 'M15 5l-7 7 7 7',
   plus: 'M12 5v14M5 12h14',
   chevR: 'M9 5l7 7-7 7',
+  chevD: 'M6 9l6 6 6-6',
   pencil: 'M4 20l1-5L16 4l4 4L9 19zM14 6l4 4',
   download: 'M12 3v12M7 10l5 5 5-5M5 20h14',
   folder: 'M3 6h6l2 2h10v11H3z',

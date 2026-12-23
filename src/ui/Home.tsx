@@ -181,7 +181,7 @@ function AppSettings({ appBoardLen, setAppBoardLen, appProfileLen, setAppProfile
         <ThemeField />
         <a className="nc-row" href="#dalmierz">
           <Icon name="laser" />
-          <span>Dalmierz Bluetooth – diagnostyka</span>
+          <span>Dalmierz Bluetooth</span>
           <Icon name="chevR" size={20} />
         </a>
         <AppVersion />
